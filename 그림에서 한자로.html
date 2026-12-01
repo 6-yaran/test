@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>그림에서 한자로</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Noto+Serif+SC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E8F0EC; --surface:#FBFDFC; --ink:#1D2B2A; --muted:#5B6E6A; --line:#C6D6D0; --line-2:#AFC3BC;
+  --seal:#C23B22; --seal-ink:#FFF6F2;
+  --ok:#2A8A5F; --okbg:#D6EEE1; --bad:#B4472F; --badbg:#F7DED6;
+  --red:#D2502A; --blue:#2F7FC1; --grey:#6F7984; --green:#47863A; --gold:#B0731A; --violet:#7E55BE; --sound:var(--violet);
+  --pic:#3B7A5C; --pic-fill:#D2E6D9; --grid:#E3B9B3; --outline:#B9CBBF;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111917; --surface:#1A2523; --ink:#E5EEEB; --muted:#93A7A2; --line:#2D3D39; --line-2:#3B4E4A;
+    --seal:#D9503A; --seal-ink:#FFF3EF;
+    --ok:#4FBE8A; --okbg:#173426; --bad:#E57E63; --badbg:#3A221C;
+    --red:#F07A4A; --blue:#62A8E6; --grey:#A7B0BA; --green:#79B865; --gold:#E0A84A; --violet:#AE8BEA; --sound:var(--violet);
+    --pic:#86C6A3; --pic-fill:#22403A; --grid:#5A3633; --outline:#5F807A;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111917; --surface:#1A2523; --ink:#E5EEEB; --muted:#93A7A2; --line:#2D3D39; --line-2:#3B4E4A;
+  --seal:#D9503A; --seal-ink:#FFF3EF;
+  --ok:#4FBE8A; --okbg:#173426; --bad:#E57E63; --badbg:#3A221C;
+  --red:#F07A4A; --blue:#62A8E6; --grey:#A7B0BA; --green:#79B865; --gold:#E0A84A; --violet:#AE8BEA; --sound:var(--violet);
+  --pic:#86C6A3; --pic-fill:#22403A; --grid:#5A3633; --outline:#5F807A;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all}
+.hz{font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif;font-weight:600}
+button{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+
+#app{max-width:520px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:16px 20px 8px;min-height:64px}
+.bar{flex:1;height:14px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ok);transition:width .4s ease}
+.htitle{flex:1;font-weight:700;font-size:18px}
+.seal{width:44px;height:44px;border-radius:7px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;line-height:1;text-align:center;transform:rotate(-6deg);visibility:hidden}
+.seal.on{visibility:visible}
+.seal b{display:block;font-size:19px;font-weight:700}
+.seal small{display:block;font-size:10px;margin-top:2px}
+.seal.thump{animation:thump .35s ease}
+@keyframes thump{0%{transform:rotate(-6deg) scale(1.35)}100%{transform:rotate(-6deg) scale(1)}}
+.back{flex:none;display:inline-flex;align-items:center;gap:2px;border:2px solid var(--line);border-bottom-width:3px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:500;line-height:1;padding:8px 12px 8px 8px;border-radius:12px;cursor:pointer}
+.back svg{width:20px;height:20px}
+.back:active{transform:translateY(1px);border-bottom-width:2px}
+
+main{flex:1;overflow-y:auto;padding:8px 20px 20px}
+main.enter{animation:in .28s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 18px;text-wrap:balance}
+.note{color:var(--muted);margin:6px 0 0}
+.center{text-align:center}
+
+/* 田字格 card (from 画中字) */
+.tzg{position:relative;width:100%;aspect-ratio:1;background:var(--surface);border:2px solid var(--grid);border-radius:10px;container-type:inline-size;overflow:hidden}
+.tzg::before{content:"";position:absolute;inset:0;pointer-events:none;
+ background:
+  linear-gradient(to right,transparent calc(50% - 1px),var(--grid) calc(50% - 1px),var(--grid) calc(50% + 1px),transparent calc(50% + 1px)),
+  linear-gradient(to bottom,transparent calc(50% - 1px),var(--grid) calc(50% - 1px),var(--grid) calc(50% + 1px),transparent calc(50% + 1px));
+ opacity:.55;mask:repeating-linear-gradient(45deg,#000 0 6px,transparent 6px 10px);-webkit-mask:repeating-linear-gradient(45deg,#000 0 6px,transparent 6px 10px)}
+.tzg .layer{position:absolute;inset:8%;display:grid;place-items:center}
+.m-chr{font-size:76cqw;line-height:1}
+.pic,.orc{width:100%;height:100%;display:block}
+.orc path,.orc circle,.orc rect{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.orc .d{fill:var(--ink);stroke:none}
+.pic{--c:var(--l,var(--pic));--cf:var(--lf,var(--pic-fill));--c2:var(--l2,var(--c));--cf2:var(--lf2,var(--cf))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pic{--c:var(--dk,var(--pic));--cf:var(--dkf,var(--pic-fill));--c2:var(--dk2,var(--c));--cf2:var(--dkf2,var(--cf))}}
+:root[data-theme="dark"] .pic{--c:var(--dk,var(--pic));--cf:var(--dkf,var(--pic-fill));--c2:var(--dk2,var(--c));--cf2:var(--dkf2,var(--cf))}
+.pic path,.pic circle,.pic rect{fill:none;stroke:var(--c);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.pic .f{fill:var(--cf)}
+.pic .d{fill:var(--c);stroke:none}
+.pic .a{stroke:var(--c2)}
+.pic .a.f{fill:var(--cf2)}
+.pic .a.d{fill:var(--c2);stroke:none}
+.pic .thin{stroke-width:2.5}
+.pic .dash{stroke-dasharray:3 7;stroke-width:3}
+
+/* morph block */
+.morph .mcard{width:min(210px,58vw);margin:0 auto;cursor:pointer}
+.cap{margin:6px auto 2px;color:var(--muted);font-size:13px;line-height:1.4;text-align:center;min-height:2.8em;max-width:34ch}
+.mctl{display:flex;align-items:center;gap:10px;max-width:340px;margin:0 auto}
+.play{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid var(--seal);background:var(--surface);color:var(--seal);font-size:16px;cursor:pointer;display:grid;place-items:center}
+.slider{--p:0%;flex:1;-webkit-appearance:none;appearance:none;height:36px;background:transparent;margin:0;touch-action:none}
+.slider::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,var(--seal) var(--p),var(--line) var(--p))}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;background:var(--surface);border:3px solid var(--seal);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.slider::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}
+.slider::-moz-range-progress{height:8px;border-radius:4px;background:var(--seal)}
+.slider::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--surface);border:3px solid var(--seal)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:340px;margin:6px auto 0}
+.steps button{border:2px solid var(--line);background:var(--surface);border-radius:10px;padding:5px 4px;font-size:14px;min-height:38px;cursor:pointer}
+.steps button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.who{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 0}
+.who .hz{font-size:44px;line-height:1}
+.who b{display:block;font-size:20px;line-height:1.2}
+.who small{display:block;color:var(--muted);font-size:14px}
+
+/* radical intro card */
+.rad-card{position:relative;width:200px;height:200px;margin:4px auto 16px;border-radius:28px;background:var(--surface);border:2px solid var(--line)}
+.rad-card .rpic,.rad-card .glyph{position:absolute;inset:0;display:grid;place-items:center}
+.rad-card .rpic svg{width:72%;height:72%}
+.rad-card .glyph{font-size:128px;color:var(--rc);line-height:1}
+.rad-card.reveal .rpic{animation:fadepic 1.6s ease forwards}
+.rad-card.reveal .glyph{opacity:0;animation:showglyph .7s ease .9s forwards}
+@keyframes fadepic{0%,45%{opacity:1}100%{opacity:.22}}
+@keyframes showglyph{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+.rad-name{text-align:center;font-size:28px;font-weight:700;margin:0}
+
+/* character → radical → new character */
+.evo{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0 14px}
+.ep{flex:1;max-width:120px;text-align:center;opacity:0;animation:pop .45s ease forwards}
+.ep:nth-of-type(2){animation-delay:.6s}
+.ep:nth-of-type(3){animation-delay:1.2s}
+.ep small{display:block;color:var(--muted);font-size:13px;margin-top:4px;line-height:1.3}
+.evo i{font-style:normal;color:var(--muted);font-size:20px}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
+
+/* big character card */
+.char-card{width:180px;margin:0 auto 22px;padding:18px 0 14px;border-radius:24px;background:var(--surface);border:2px solid var(--line);text-align:center}
+.char-card .hz{font-size:108px;line-height:1.1;display:block}
+.decomp{font-size:18px;color:var(--muted);min-height:1.6em;margin-top:4px}
+.decomp .hz{display:inline;font-size:20px}
+.pron{font-size:22px;font-weight:700;margin-top:4px}
+.qpic{width:170px;margin:0 auto 18px}
+
+/* options */
+.opts{display:grid;gap:12px}
+.opt{width:100%;padding:16px;border-radius:16px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;font-size:18px;cursor:pointer;text-align:center}
+.opt:hover:not(:disabled){border-color:var(--line-2)}
+.opt:active:not(:disabled){transform:translateY(2px);border-bottom-width:2px}
+.opt:disabled{cursor:default}
+.is-ok{background:var(--okbg)!important;border-color:var(--ok)!important;color:var(--ok)}
+.is-bad{background:var(--badbg)!important;border-color:var(--bad)!important;color:var(--bad)}
+.is-miss{border-color:var(--ok)!important;border-style:dashed!important}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cell{aspect-ratio:1.25;border-radius:18px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;font-size:44px;cursor:pointer}
+.cell.sel{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.match .col{display:grid;gap:12px}
+.mbtn{padding:14px 8px;min-height:62px;border-radius:16px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;cursor:pointer;font-size:17px}
+.mbtn.hz{font-size:30px;line-height:1}
+.mbtn.sel{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
+.mbtn.done{opacity:.35;cursor:default}
+.shake{animation:shake .35s ease}
+@keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.family{display:flex;justify-content:center;gap:10px;margin:18px 0 6px}
+.family span{width:58px;height:58px;display:grid;place-items:center;border-radius:14px;background:var(--surface);border:2px solid var(--line);font-size:32px}
+.listen{margin:10px auto 0;display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:99px;border:2px solid var(--line);background:var(--surface);cursor:pointer;font-size:15px}
+.who .listen,.dex-top .listen,.word .listen{margin:0}
+.listen.playing{border-color:var(--seal);color:var(--seal)}
+
+/* footer */
+.foot{padding:16px 20px 20px;border-top:2px solid transparent;min-height:96px}
+.foot:empty{min-height:0;padding:0}
+.foot.ok{background:var(--okbg);border-color:var(--ok)}
+.foot.bad{background:var(--badbg);border-color:var(--bad)}
+.fb{margin-bottom:12px}
+.fb strong{display:block;font-size:20px}
+.foot.ok .fb strong{color:var(--ok)}
+.foot.bad .fb strong{color:var(--bad)}
+.fb span{display:block;margin-top:2px}
+.fb .hz{font-size:19px;display:inline}
+.btn{width:100%;padding:15px;border:0;border-radius:16px;background:var(--ok);color:#fff;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 4px 0 color-mix(in srgb,var(--ok) 70%,#000)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--ok) 70%,#000)}
+.btn.btn-bad{background:var(--bad);box-shadow:0 4px 0 color-mix(in srgb,var(--bad) 70%,#000)}
+.btn:disabled{background:var(--line);color:var(--muted);box-shadow:none;cursor:default;transform:none}
+.btn2{width:100%;padding:13px;border-radius:16px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;font-size:17px;font-weight:700;cursor:pointer}
+.btn2:active{transform:translateY(2px);border-bottom-width:2px}
+.fbtns{display:grid;gap:10px}
+
+.stamp{position:fixed;left:50%;top:40%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:14px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;text-align:center;line-height:1;z-index:20;pointer-events:none;box-shadow:inset 0 0 0 6px var(--seal),inset 0 0 0 9px var(--seal-ink);animation:stamp 1.15s ease forwards}
+.stamp b{display:block;font-size:64px;font-weight:700}
+.stamp small{display:block;font-size:18px;margin-top:6px}
+@keyframes stamp{0%{opacity:0;transform:rotate(-10deg) scale(2.2)}18%{opacity:1;transform:rotate(-10deg) scale(1)}75%{opacity:1;transform:rotate(-10deg) scale(1)}100%{opacity:0;transform:rotate(-10deg) scale(1)}}
+
+/* home */
+.hero{text-align:center;padding-top:16px}
+.hero h1{font-size:30px;margin:0 0 6px}
+.hero p{color:var(--muted);margin:0 auto 14px;max-width:32ch}
+.trail{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 8px;font-size:34px;line-height:1}
+.trail .tp{width:44px;height:44px;display:block}
+.trail i{font-style:normal;font-size:16px;color:var(--muted)}
+.sec{font-size:15px;color:var(--muted);font-weight:700;margin:22px 2px 8px;letter-spacing:.02em}
+.lessons{display:grid;gap:12px}
+.lesson{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:18px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;cursor:pointer;text-align:left}
+.lesson:hover{border-color:var(--line-2)}
+.lesson:active{transform:translateY(2px);border-bottom-width:2px}
+.lesson .gl{font-size:26px;white-space:nowrap;display:flex;gap:4px}
+.lesson .tx{min-width:0}
+.lesson .tx b{display:block;font-size:16px}
+.lesson .tx small{display:block;color:var(--muted);font-size:13px}
+.lesson .best{margin-left:auto;flex:none;font-size:13px;font-weight:700;color:var(--ok);background:var(--okbg);padding:4px 10px;border-radius:99px}
+
+/* end screen */
+.done-seal{width:120px;height:120px;margin:16px auto 18px;border-radius:14px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;font-size:72px;transform:rotate(-8deg);box-shadow:inset 0 0 0 5px var(--seal),inset 0 0 0 8px var(--seal-ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 24px}
+.stats div{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:12px 6px;text-align:center}
+.stats b{display:block;font-size:24px}
+.stats small{color:var(--muted);font-size:13px}
+.review{display:grid;gap:8px}
+.review div{display:flex;align-items:center;gap:12px;background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:8px 14px}
+.review .r{font-size:30px;width:40px;text-align:center}
+.review .from{font-size:18px;color:var(--muted);margin-right:-6px}
+.review .cs{font-size:24px;letter-spacing:.2em}
+.review .m{margin-left:auto;color:var(--muted);font-size:15px}
+.missed{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+
+/* dex + write */
+.lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 4px}
+.lvls button{background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:5px 2px;min-height:48px;line-height:1.25;font-weight:700;font-size:15px;cursor:pointer}
+.lvls button small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.lvls button[aria-pressed="true"]{background:var(--seal);border-color:var(--seal);color:#fff}
+.lvls button[aria-pressed="true"] small{color:#fff;opacity:.9}
+.lvd{margin:0 0 12px;color:var(--muted);font-size:13px;text-align:center}
+.dex-top{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+.dex-top .hz{font-size:52px;line-height:1}
+.dex-top b{display:block;font-size:22px;line-height:1.2}
+.dex-top small{display:block;color:var(--muted)}
+.dex-top .listen{margin-left:auto}
+.tip{margin:14px 0 8px}
+.word{margin:0 0 10px;color:var(--muted);display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.word .hz{color:var(--ink);font-size:22px}
+.radlink{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--surface);border:2px dashed var(--line-2);font-size:15px}
+.radlink .hz{font-size:24px;line-height:1}
+.radlink small{color:var(--muted);margin-left:auto}
+.dnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px}
+.dnav span{color:var(--muted);font-size:15px}
+.nbtn{border:2px solid var(--line);border-bottom-width:3px;background:var(--surface);border-radius:12px;padding:8px 14px;cursor:pointer;font-size:15px;min-height:42px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
+.cgrid button,.missed button{position:relative;aspect-ratio:1;min-width:52px;background:var(--surface);border:2px solid var(--line);border-radius:10px;font-size:28px;line-height:1;cursor:pointer}
+.cgrid button[aria-current="true"]{border-color:var(--ink)}
+.cgrid .done{position:absolute;top:4px;right:4px;width:9px;height:9px;background:var(--seal);border-radius:2px}
+.legend{color:var(--muted);font-size:13px;margin:10px 0 0;display:flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:10px;height:10px;background:var(--seal);border-radius:2px}
+.wcard{width:min(320px,100%,calc(100svh - 380px));min-width:200px;margin:0 auto}
+.write-box{position:absolute;inset:0;z-index:1;touch-action:none}
+.write-box svg{display:block}
+.w-msg{margin:10px 0;text-align:center;font-weight:700;min-height:1.6em}
+.w-msg.good{color:var(--ok)}
+.wmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.wmodes button{border:2px solid var(--line);border-bottom-width:3px;background:var(--surface);border-radius:12px;padding:8px 4px;font-size:15px;cursor:pointer;min-height:44px}
+.wmodes button[aria-pressed="true"]{background:var(--seal);border-color:var(--seal);color:#fff}
+
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:30;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  .rad-card.reveal .rpic{opacity:.22}
+  .rad-card.reveal .glyph{opacity:1}
+  .ep{opacity:1}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr"><button class="back" id="back" aria-label="목록으로 나가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>나가기</button><div class="bar" id="barWrap"><i id="prog"></i></div><div class="htitle" id="htitle" hidden></div><div class="seal" id="seal" aria-live="polite"></div></header>
+  <main id="main"></main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.7.3/dist/hanzi-writer.min.js"></script>
+<script>
+/* ===== 그림 글자 data (from 画中字) ===== */
+const CHARS = [
+{c:'日',lv:1,py:'rì',col:['#D98E04','#FFD95A','#F5B83D','#6B4E12'],ko:'해 일',word:'生日',wpy:'shēng rì',wko:'생일',
+tip:'해는 동그래요. 옛사람들은 동그라미 가운데에 점을 하나 찍었어요. 나중에 동그라미가 네모로 바뀌어 “日”이 되었어요.',
+svg:'<path d="M81 50 L91 50"/><path d="M72 72 L79 79"/><path d="M50 81 L50 91"/><path d="M28 72 L21 79"/><path d="M19 50 L9 50"/><path d="M28 28 L21 21"/><path d="M50 19 L50 9"/><path d="M72 28 L79 21"/><circle cx="50" cy="50" r="22" class="f"/><circle cx="50" cy="50" r="4" class="d"/>'},
+{c:'月',lv:1,py:'yuè',col:['#C9A227','#FFF0A8','#F2D46B','#5A4C1A'],ko:'달 월',word:'月亮',wpy:'yuè liang',wko:'달',
+tip:'달은 자주 초승달 모양이라서 “月”은 휘어진 초승달을 그린 거예요. 안의 두 가로획은 달의 그림자예요.',
+svg:'<path class="f" d="M32.1 20.3 A32 32 0 1 1 32.1 79.7 A30 30 0 0 0 32.1 20.3 Z"/>'},
+{c:'山',lv:1,py:'shān',col:['#4E7A3A','#B9D99A','#9BCB7E','#2E4426'],ko:'메 산',word:'火山',wpy:'huǒ shān',wko:'화산',
+tip:'산봉우리 세 개가 이어져 있고, 가운데 봉우리가 가장 높아요.',
+svg:'<path class="f" d="M10 82 L30 48 L40 62 L50 18 L60 62 L70 48 L90 82 Z"/>'},
+{c:'水',lv:2,py:'shuǐ',col:['#1F78C1','#BFE0F7','#6FB6EE','#17384F'],ko:'물 수',word:'喝水',wpy:'hē shuǐ',wko:'물을 마시다',
+tip:'가운데 세로획은 흐르는 강물이고, 양옆은 튀어 오르는 물보라예요.',
+svg:'<path d="M50 10 C38 28 62 40 50 58 C40 72 58 80 50 92"/><path d="M30 26 C24 34 34 40 26 50"/><path d="M22 60 C18 66 26 70 20 78"/><path d="M70 26 C76 34 66 40 74 50"/><path d="M78 60 C82 66 74 70 80 78"/>'},
+{c:'火',lv:1,py:'huǒ',col:['#D23A1E','#FF9A3C','#FF6A4D','#7A2A12'],ko:'불 화',word:'火车',wpy:'huǒ chē',wko:'기차',
+tip:'가운데는 타오르는 불꽃이고, 양옆의 점은 튀어 오르는 불티예요.',
+svg:'<path class="f" d="M50 14 C64 34 74 46 70 64 C68 80 58 88 50 88 C42 88 32 80 30 64 C28 50 38 42 44 30 C46 40 50 44 54 46 C56 36 54 26 50 14 Z"/><path d="M22 40 L30 50"/><path d="M78 40 L70 50"/><circle cx="17" cy="31" r="3" class="d"/><circle cx="83" cy="31" r="3" class="d"/>'},
+{c:'木',lv:1,py:'mù',col:['#8B5A2B','#C99B6A','#D9A070','#4A3018'],acc:['#3E8E41','#9AD48A','#7ACB7E','#2A5A2C'],ko:'나무 목',word:'木头',wpy:'mù tou',wko:'나무, 목재',
+tip:'가운데 세로획은 나무줄기, 위로 뻗은 것은 나뭇가지, 아래로 뻗은 것은 땅속의 뿌리예요.',
+svg:'<path d="M50 14 L50 90"/><path d="M50 44 L28 24"/><path d="M50 44 L72 24"/><path d="M50 32 L40 18"/><path d="M50 32 L60 18"/><path d="M50 76 L30 90"/><path d="M50 76 L70 90"/><circle cx="26" cy="22" r="7" class="f a"/><circle cx="74" cy="22" r="7" class="f a"/><circle cx="38" cy="15" r="6" class="f a"/><circle cx="62" cy="15" r="6" class="f a"/><path class="dash" d="M16 92 L84 92"/>'},
+{c:'人',lv:1,py:'rén',col:['#C0623A','#F6C9A8','#F0946A','#5A3020'],ko:'사람 인',word:'大人',wpy:'dà rén',wko:'어른',
+tip:'옆에서 본 서 있는 사람이에요. 왼쪽 획은 몸과 팔, 오른쪽 획은 다리예요.',
+svg:'<circle cx="56" cy="18" r="8" class="f"/><path d="M54 28 L46 58"/><path d="M52 36 L38 50"/><path d="M46 58 L30 88"/><path d="M46 58 L66 88"/>'},
+{c:'大',lv:1,py:'dà',col:['#C0623A','#F6C9A8','#F0946A','#5A3020'],ko:'큰 대',word:'大小',wpy:'dà xiǎo',wko:'크기',
+tip:'사람이 두 팔과 두 다리를 활짝 벌리고 크게 서 있는 모습이에요.',
+svg:'<circle cx="50" cy="16" r="8" class="f"/><path d="M50 26 L50 60"/><path d="M18 40 L82 40"/><path d="M50 60 L26 90"/><path d="M50 60 L74 90"/>'},
+{c:'口',lv:1,py:'kǒu',col:['#C0392B','#F4A0A0','#F07A6E','#5C2220'],ko:'입 구',word:'门口',wpy:'mén kǒu',wko:'입구',
+tip:'벌린 입 모양이에요. 나중에 네모반듯한 “口”가 되었어요.',
+svg:'<path class="f" d="M18 50 Q34 28 50 36 Q66 28 82 50 Q50 84 18 50 Z"/><path d="M26 50 Q50 58 74 50"/>'},
+{c:'目',lv:2,py:'mù',col:['#4A5560','#EEF2F5','#B9C3CC','#26313A'],acc:['#7A4B2A','#C08A5A','#D49A6A','#5A3A20'],ko:'눈 목',word:'目光',wpy:'mù guāng',wko:'눈빛',
+tip:'눈 한 개예요. 옛사람들이 눈을 세워서 쓰고 안의 두 가로획이 눈동자가 되어 “目”이 되었어요.',
+svg:'<path class="f" d="M10 50 Q50 14 90 50 Q50 86 10 50 Z"/><circle cx="50" cy="50" r="14" class="f a"/><circle cx="50" cy="50" r="6" class="d" style="fill:#1D2A2E"/>'},
+{c:'雨',lv:3,py:'yǔ',col:['#6C7A89','#D6DEE6','#A7B4C1','#2E3A44'],acc:['#1F78C1','#BFE0F7','#6FB6EE','#17384F'],ko:'비 우',word:'下雨',wpy:'xià yǔ',wko:'비가 오다',
+tip:'맨 위 가로획은 하늘, 그 아래는 구름, 구름 안의 네 점은 떨어지는 빗방울이에요.',
+svg:'<path d="M12 12 L88 12"/><path class="f" d="M26 42 C14 42 14 26 28 26 C30 16 46 14 52 22 C58 14 74 18 72 28 C86 28 86 42 74 42 Z"/><path class="a" d="M30 54 L26 64"/><path class="a" d="M50 54 L46 64"/><path class="a" d="M70 54 L66 64"/><path class="a" d="M40 72 L36 82"/><path class="a" d="M62 72 L58 82"/>'},
+{c:'田',lv:2,py:'tián',col:['#8B6B2E','#E8D9A8','#D4B46A','#43381C'],acc:['#3E8E41','#9AD48A','#7ACB7E','#2A5A2C'],ko:'밭 전',word:'田地',wpy:'tián dì',wko:'논밭',
+tip:'네모난 밭이에요. 가운데 “十”은 밭두렁이라서 밭을 네 칸으로 나눠요.',
+svg:'<rect x="16" y="18" width="68" height="64" rx="3" class="f"/><path d="M50 18 L50 82"/><path d="M16 50 L84 50"/><path class="thin a" d="M30 40 L33 32 L36 40"/><path class="thin a" d="M64 40 L67 32 L70 40"/><path class="thin a" d="M30 72 L33 64 L36 72"/><path class="thin a" d="M64 72 L67 64 L70 72"/>'},
+{c:'门',lv:2,py:'mén',col:['#8B4A2B','#E0A877','#D99A6E','#4A2C1A'],ko:'문 문',word:'开门',wpy:'kāi mén',wko:'문을 열다',
+tip:'양쪽으로 여는 두 짝의 문이에요. 한국 한자 “門”이 그림과 더 닮았고, 지금 중국에서는 간단하게 “门”으로 써요.',
+svg:'<path d="M12 14 L88 14"/><rect x="18" y="20" width="30" height="72" class="f"/><rect x="52" y="20" width="30" height="72" class="f"/><circle cx="42" cy="58" r="3" class="d"/><circle cx="58" cy="58" r="3" class="d"/>'},
+{c:'鱼',lv:3,py:'yú',col:['#E0700E','#FFC27A','#FFA24D','#6A3A10'],ko:'물고기 어',word:'金鱼',wpy:'jīn yú',wko:'금붕어',
+tip:'물고기를 세워서 보면 위는 머리, 가운데는 비늘 있는 몸, 맨 아래 가로획은 꼬리예요. 한국 한자로는 “魚”예요.',
+svg:'<path class="f" d="M50 10 Q78 40 50 72 Q22 40 50 10 Z"/><path class="f" d="M50 72 L32 92 L68 92 Z"/><circle cx="50" cy="24" r="3.5" class="d"/><path class="thin" d="M40 34 Q50 39 60 34"/><path class="thin" d="M38 46 Q50 53 62 46"/><path class="thin" d="M41 58 Q50 63 59 58"/>'},
+{c:'鸟',lv:3,py:'niǎo',col:['#2E86AB','#A8DADC','#6CC0E0','#1D4250'],acc:['#E8A317','#FFD27A','#F5C04A','#6A4A10'],ko:'새 조',word:'小鸟',wpy:'xiǎo niǎo',wko:'작은 새',
+tip:'서 있는 새예요. 위는 머리와 눈, 가운데는 몸, 아래 가로획은 꼬리와 발이에요. 한국 한자로는 “鳥”예요.',
+svg:'<g transform="translate(100 0) scale(-1 1)"><path class="f" d="M30 50 Q34 30 56 32 Q74 34 70 54 Q60 70 36 66 Z"/><circle cx="68" cy="26" r="10" class="f"/><path class="f a" d="M77 22 L90 27 L77 31 Z"/><circle cx="70" cy="24" r="2.5" class="d"/><path d="M32 56 L12 70"/><path class="thin" d="M40 46 Q52 40 60 52"/><path d="M46 67 L44 86"/><path d="M57 64 L59 86"/></g>'},
+{c:'竹',lv:2,py:'zhú',col:['#2E7D32','#A5D6A7','#7ACB7E','#1E3E22'],ko:'대 죽',word:'竹子',wpy:'zhú zi',wko:'대나무',
+tip:'대나무 두 그루에 아래로 늘어진 댓잎이 달려 있어요. 그래서 “竹”은 똑같은 두 부분으로 되어 있어요.',
+svg:'<path d="M34 92 L34 20"/><path d="M66 92 L66 20"/><path class="thin" d="M28 46 L40 46"/><path class="thin" d="M28 70 L40 70"/><path class="thin" d="M60 42 L72 42"/><path class="thin" d="M60 66 L72 66"/><path class="f" d="M34 20 Q20 20 12 36 Q28 34 34 20 Z"/><path class="f" d="M34 20 Q42 28 44 42 Q34 34 34 20 Z"/><path class="f" d="M66 20 Q80 20 88 36 Q72 34 66 20 Z"/><path class="f" d="M66 20 Q58 28 56 42 Q66 34 66 20 Z"/>'},
+{c:'子',lv:2,py:'zǐ',col:['#C2577A','#F7C6D6','#F08DB0','#5A2438'],ko:'아들 자',word:'孩子',wpy:'hái zi',wko:'아이',
+tip:'아기 모습이에요. 커다란 머리, 벌린 두 팔, 아랫몸은 포대기에 싸여 있어요.',
+svg:'<circle cx="50" cy="22" r="12" class="f"/><path class="f" d="M40 36 Q60 36 58 60 Q56 80 48 90 Q40 88 42 70 Q38 52 40 36 Z"/><path d="M20 48 Q50 40 80 48"/>'},
+{c:'羊',lv:2,py:'yáng',col:['#7A6A55','#F2EBDD','#CDBFA8','#3E372C'],ko:'양 양',word:'山羊',wpy:'shān yáng',wko:'염소',
+tip:'양의 머리예요. 맨 위 두 점은 구부러진 뿔이고, 아래는 양의 얼굴이에요.',
+svg:'<path d="M40 32 C34 14 16 16 20 30 C22 36 28 34 28 30"/><path d="M60 32 C66 14 84 16 80 30 C78 36 72 34 72 30"/><path d="M37 38 L24 44"/><path d="M63 38 L76 44"/><path class="f" d="M36 32 Q50 26 64 32 Q62 56 56 74 Q50 82 44 74 Q38 56 36 32 Z"/><circle cx="44" cy="44" r="2.5" class="d"/><circle cx="56" cy="44" r="2.5" class="d"/>'},
+{c:'川',lv:1,py:'chuān',col:['#1F78C1','#BFE0F7','#6FB6EE','#17384F'],ko:'내 천',word:'山川',wpy:'shān chuān',wko:'산과 내',
+tip:'세 줄기의 물이 구불구불 흘러가는 냇물이에요.',
+svg:'<path class="f" d="M20 10 C12 36 30 62 18 90 L82 90 C70 62 88 36 80 10 Z" style="opacity:.55"/><path d="M32 10 C24 34 40 60 28 90"/><path d="M50 10 C42 34 58 60 46 90"/><path d="M70 10 C62 34 78 60 66 90"/>'},
+{c:'土',lv:1,py:'tǔ',col:['#8B5A2B','#D9B48A','#D9A070','#4A3018'],acc:['#3E8E41','#9AD48A','#7ACB7E','#2A5A2C'],ko:'흙 토',word:'土地',wpy:'tǔ dì',wko:'땅',
+tip:'땅 위에 흙을 쌓아 올린 모습이에요. 아래 가로획은 땅, 위쪽은 흙더미예요.',
+svg:'<path d="M10 82 L90 82"/><path class="f" d="M28 82 Q28 46 50 32 Q72 46 72 82 Z"/><path class="thin a" d="M50 32 L50 18"/><path class="thin a" d="M50 22 Q42 14 38 20"/><path class="thin a" d="M50 22 Q58 14 62 20"/><circle cx="42" cy="62" r="2.5" class="d"/><circle cx="56" cy="54" r="2.5" class="d"/><circle cx="58" cy="70" r="2.5" class="d"/>'},
+{c:'云',lv:2,py:'yún',col:['#6C7A89','#E3E9EF','#A7B4C1','#2E3A44'],ko:'구름 운',word:'白云',wpy:'bái yún',wko:'흰 구름',
+tip:'위의 두 가로획은 하늘에 깔린 구름층이고, 아래는 말려 올라가는 구름 꼬리예요.',
+svg:'<path class="f" d="M22 46 C8 46 8 28 24 28 C26 16 44 14 50 24 C56 14 74 16 76 28 C92 28 92 46 78 46 Z"/><path d="M56 46 C40 54 34 66 42 76 C50 86 66 82 68 72 C70 64 60 60 54 66"/>'},
+{c:'牛',lv:2,py:'niú',col:['#8B5A2B','#E8C9A0','#D9A070','#4A3018'],ko:'소 우',word:'牛奶',wpy:'niú nǎi',wko:'우유',
+tip:'소의 머리를 앞에서 본 모습이에요. 위로 휜 두 뿔과 양쪽으로 뻗은 귀를 그렸어요.',
+svg:'<path d="M38 34 C28 28 20 18 24 8"/><path d="M62 34 C72 28 80 18 76 8"/><path d="M36 40 L16 36"/><path d="M64 40 L84 36"/><path class="f" d="M36 32 Q50 28 64 32 Q66 60 60 76 Q50 86 40 76 Q34 60 36 32 Z"/><circle cx="44" cy="46" r="2.5" class="d"/><circle cx="56" cy="46" r="2.5" class="d"/><path class="thin" d="M44 72 Q50 76 56 72"/>'},
+{c:'手',lv:2,py:'shǒu',col:['#C0623A','#F6C9A8','#F0946A','#5A3020'],ko:'손 수',word:'手机',wpy:'shǒu jī',wko:'휴대폰',
+tip:'다섯 손가락을 쫙 편 손이에요. 위의 가로획들은 손가락, 가운데 세로획은 팔이에요.',
+svg:'<path d="M36 54 L28 24" style="stroke-width:8"/><path d="M45 50 L42 14" style="stroke-width:8"/><path d="M55 50 L57 12" style="stroke-width:8"/><path d="M64 54 L72 22" style="stroke-width:8"/><path d="M68 66 L86 50" style="stroke-width:8"/><path class="f" d="M32 50 L70 50 Q72 70 66 82 Q50 92 36 82 Q30 70 32 50 Z"/>'},
+{c:'心',lv:3,py:'xīn',col:['#C0392B','#F4A0A0','#F07A6E','#5C2220'],ko:'마음 심',word:'开心',wpy:'kāi xīn',wko:'즐겁다',
+tip:'사람의 심장 모양이에요. 옛사람들은 마음이 심장에 있다고 생각했어요.',
+svg:'<path d="M42 32 L38 12"/><path d="M58 32 L62 12"/><path class="f" d="M50 88 C20 68 12 44 26 32 C36 22 48 28 50 38 C52 28 64 22 74 32 C88 44 80 68 50 88 Z"/><path class="thin" d="M50 40 Q46 58 54 72"/>'},
+{c:'耳',lv:3,py:'ěr',col:['#C0623A','#F6C9A8','#F0946A','#5A3020'],ko:'귀 이',word:'耳朵',wpy:'ěr duo',wko:'귀',
+tip:'귀의 모양이에요. 바깥 테두리와 안쪽의 구불구불한 귓바퀴를 그렸어요.',
+svg:'<path class="f" d="M38 14 C70 6 88 34 74 56 C66 68 60 66 58 78 C56 92 38 92 32 80 C24 62 22 24 38 14 Z"/><path d="M44 30 C60 24 70 42 58 52 C52 58 48 54 46 64"/>'},
+{c:'禾',lv:3,py:'hé',col:['#3E8E41','#9AD48A','#7ACB7E','#2A5A2C'],acc:['#C9961A','#F5D36B','#F2C14E','#5A4410'],ko:'벼 화',word:'禾苗',wpy:'hé miáo',wko:'볏모',
+tip:'이삭이 고개를 숙인 벼예요. 맨 위 삐침은 늘어진 이삭, 가운데는 잎, 아래는 뿌리예요.',
+svg:'<path d="M50 90 L50 22"/><path d="M50 52 Q34 40 20 48"/><path d="M50 52 Q66 40 80 48"/><path d="M50 80 L36 92"/><path d="M50 80 L64 92"/><path class="f a" d="M50 22 Q42 6 24 14 Q24 30 44 30 Z"/>'},
+{c:'女',lv:3,py:'nǚ',col:['#C2577A','#F7C6D6','#F08DB0','#5A2438'],ko:'여자 녀',word:'女儿',wpy:'nǚ ér',wko:'딸',
+tip:'무릎을 꿇고 두 손을 가슴 앞에 모은 여자의 모습이에요.',
+svg:'<circle cx="48" cy="16" r="9" class="f"/><path class="f" d="M46 26 Q34 48 44 66 L62 66 Q60 44 54 26 Z"/><path d="M42 38 L62 48 L46 54"/><path d="M44 66 L26 72 L64 80"/>'},
+{c:'车',lv:3,py:'chē',col:['#B5472B','#F2B49A','#F08A6A','#5A2416'],acc:['#4A5560','#C9D2DA','#B9C3CC','#26313A'],ko:'수레 거',word:'汽车',wpy:'qì chē',wko:'자동차',
+tip:'수레를 위에서 내려다본 모습이에요. 가운데 세로획은 바퀴 축, 위아래는 두 바퀴, 가운데는 짐칸이에요.',
+svg:'<path d="M50 6 L50 94"/><rect x="20" y="10" width="60" height="12" rx="6" class="f a"/><rect x="20" y="78" width="60" height="12" rx="6" class="f a"/><rect x="30" y="34" width="40" height="32" rx="3" class="f"/>'},
+{c:'马',lv:3,py:'mǎ',col:['#7A4B2A','#D9A87A','#D49A6A','#4A2C18'],ko:'말 마',word:'马上',wpy:'mǎ shàng',wko:'곧, 바로',
+tip:'말의 모습이에요. 옛날에는 말을 세워서 그렸어요. 위는 머리와 갈기, 아래는 다리와 꼬리예요.',
+svg:'<path d="M30 46 Q16 50 18 72"/><path d="M38 60 L36 86"/><path d="M48 60 L48 86"/><path d="M64 60 L62 86"/><path d="M74 58 L76 86"/><path class="f" d="M30 48 Q30 36 44 36 L70 36 Q82 36 80 50 Q78 60 68 60 L40 60 Q30 60 30 48 Z"/><path class="f" d="M68 40 L72 16 L88 20 L86 30 L78 30 L78 42 Z"/><path d="M70 18 Q60 24 64 38"/><circle cx="80" cy="23" r="2" class="d"/>'},
+{c:'虫',lv:3,py:'chóng',col:['#4E7A3A','#B9D99A','#9BCB7E','#2E4426'],ko:'벌레 충',word:'虫子',wpy:'chóng zi',wko:'벌레',
+tip:'머리가 큰 뱀이나 벌레 모양이에요. 위의 네모는 머리, 아래 구불구불한 것은 몸이에요.',
+svg:'<path d="M50 40 Q30 54 50 66 Q70 78 50 90" style="stroke-width:8"/><path class="f" d="M50 12 Q66 14 64 30 Q58 40 50 40 Q42 40 36 30 Q34 14 50 12 Z"/><circle cx="44" cy="24" r="2.5" class="d"/><circle cx="56" cy="24" r="2.5" class="d"/>'}
+];
+CHARS.sort((a, b) => a.lv - b.lv);
+const ORACLE = {
+'日':'<circle cx="50" cy="50" r="28"/><path d="M42 50 L58 50"/>',
+'月':'<path d="M40 12 Q84 24 82 52 Q80 80 40 90 Q66 70 64 50 Q62 30 40 12 Z"/><path d="M72 44 L72 60"/>',
+'山':'<path d="M12 78 L88 78"/><path d="M14 78 L27 46 L38 78"/><path d="M38 78 L50 20 L62 78"/><path d="M62 78 L73 46 L86 78"/>',
+'水':'<path d="M50 10 L42 26 L58 42 L42 58 L58 74 L50 90"/><path d="M28 24 L28 32"/><path d="M24 46 L24 54"/><path d="M28 68 L28 76"/><path d="M72 24 L72 32"/><path d="M76 46 L76 54"/><path d="M72 68 L72 76"/>',
+'火':'<path d="M18 38 Q20 74 50 84 Q80 74 82 38"/><path d="M40 80 Q46 46 50 16 Q54 46 60 80"/><path d="M28 68 L26 48"/><path d="M72 68 L74 48"/>',
+'木':'<path d="M50 12 L50 90"/><path d="M50 36 L28 16"/><path d="M50 36 L72 16"/><path d="M50 68 L28 88"/><path d="M50 68 L72 88"/>',
+'人':'<path d="M58 12 C54 40 46 62 30 88"/><path d="M52 42 L68 66"/>',
+'大':'<path d="M50 12 L50 58"/><path d="M18 50 L50 30 L82 50"/><path d="M50 58 L28 88"/><path d="M50 58 L72 88"/>',
+'口':'<path d="M14 34 Q26 34 28 42 L28 66 Q28 74 36 74 L64 74 Q72 74 72 66 L72 42 Q74 34 86 34"/>',
+'目':'<path d="M10 50 Q30 26 50 26 Q70 26 90 50 Q70 74 50 74 Q30 74 10 50 Z"/><circle cx="50" cy="50" r="13"/>',
+'雨':'<path d="M12 16 L88 16"/><path d="M26 28 L26 40"/><path d="M50 28 L50 40"/><path d="M74 28 L74 40"/><path d="M38 50 L38 62"/><path d="M62 50 L62 62"/><path d="M26 72 L26 84"/><path d="M50 72 L50 84"/><path d="M74 72 L74 84"/>',
+'田':'<rect x="16" y="18" width="68" height="64"/><path d="M39 18 L39 82"/><path d="M61 18 L61 82"/><path d="M16 39 L84 39"/><path d="M16 61 L84 61"/>',
+'门':'<path d="M8 8 L92 7"/><path d="M16 8 L13 94"/><path d="M15 20 L40 21 L39 72 L14 73"/><path d="M14 47 L39 48"/><path d="M84 7 L84 94"/><path d="M84 19 L59 20 L58 70 L84 71"/><path d="M59 44 L84 45"/>',
+'鱼':'<path d="M50 10 Q70 30 62 62 L50 72 L38 62 Q30 30 50 10 Z"/><path d="M38 42 L26 52"/><path d="M62 42 L74 52"/><path d="M42 32 L58 50"/><path d="M58 32 L42 50"/><path d="M50 72 L34 90"/><path d="M50 72 L66 90"/>',
+'鸟':'<path d="M26 20 L40 16"/><path d="M26 20 L40 25"/><path d="M40 16 Q50 6 58 18 Q64 36 66 56 L82 84"/><path d="M40 25 Q34 46 46 62 L62 72 L72 88"/><circle cx="48" cy="17" r="2.5" class="d"/><path d="M50 38 L62 46"/><path d="M50 48 L62 56"/><path d="M46 62 L36 82"/><path d="M54 67 L46 86"/>',
+'竹':'<path d="M34 12 L34 52"/><path d="M34 14 Q22 20 14 42"/><path d="M34 28 Q24 34 18 56"/><path d="M72 12 L72 52"/><path d="M72 14 Q60 20 52 42"/><path d="M72 28 Q62 34 56 56"/>',
+'子':'<circle cx="50" cy="24" r="12"/><path d="M22 30 Q34 46 50 46 Q66 46 78 30"/><path d="M50 36 Q54 64 46 88"/>',
+'羊':'<path d="M50 38 Q34 38 30 22 Q28 12 38 14"/><path d="M50 38 Q66 38 70 22 Q72 12 62 14"/><path d="M50 38 L50 84"/><path d="M36 54 L64 54"/><path d="M38 70 L50 84 L62 70"/>',
+'川':'<path d="M28 10 Q18 50 26 90"/><path d="M72 10 Q82 50 74 90"/><path d="M50 18 L46 32"/><path d="M50 44 L54 58"/><path d="M50 70 L46 84"/>',
+'土':'<path d="M14 80 L86 80"/><path d="M36 80 Q32 54 50 32 Q68 54 64 80"/>',
+'云':'<path d="M24 20 L76 20"/><path d="M18 36 L82 36"/><path d="M58 36 Q30 54 40 72 Q50 86 66 76"/>',
+'牛':'<path d="M24 12 Q24 34 50 34 Q76 34 76 12"/><path d="M50 34 L50 88"/><path d="M28 54 L50 46 L72 54"/>',
+'手':'<path d="M50 92 Q46 62 50 26 Q52 14 44 10"/><path d="M50 32 L30 14"/><path d="M50 32 L70 14"/><path d="M50 46 L26 34"/><path d="M50 46 L74 34"/>',
+'心':'<path d="M50 86 Q18 64 26 36 Q34 22 46 32 L50 36 L54 32 Q66 22 74 36 Q82 64 50 86 Z"/><path d="M50 46 L50 66"/>',
+'耳':'<path d="M36 12 Q30 50 38 88"/><path d="M36 12 Q76 10 72 44 Q68 70 38 66"/><path d="M44 26 Q60 26 56 40"/><path d="M42 46 Q54 48 52 58"/>',
+'禾':'<path d="M50 20 L50 90"/><path d="M50 20 Q42 8 30 14"/><path d="M50 46 L30 32"/><path d="M50 46 L70 32"/><path d="M50 72 L32 88"/><path d="M50 72 L68 88"/>',
+'女':'<path d="M62 10 Q50 38 58 64"/><path d="M58 24 L32 42"/><path d="M36 28 L60 50"/><path d="M58 64 L30 72 L64 84"/>',
+'车':'<path d="M10 64 L90 64"/><circle cx="22" cy="64" r="11"/><circle cx="78" cy="64" r="11"/><rect x="40" y="52" width="20" height="24"/><path d="M50 52 L50 18"/><path d="M28 18 L72 18"/><path d="M34 18 Q30 26 34 32"/><path d="M66 18 Q70 26 66 32"/>',
+'马':'<path d="M30 18 L56 10 L60 22 L42 30 Z"/><circle cx="50" cy="17" r="3" class="d"/><path d="M42 30 L46 72"/><path d="M58 22 L62 74"/><path d="M46 72 L62 74"/><path d="M59 32 L74 26"/><path d="M60 44 L75 38"/><path d="M61 56 L76 50"/><path d="M44 44 L24 52"/><path d="M46 64 L26 74"/><path d="M62 74 Q72 86 62 94"/>',
+'虫':'<path d="M50 14 Q68 14 66 32 Q60 44 50 44 Q40 44 34 32 Q32 14 50 14 Z"/><path d="M50 44 Q30 60 50 70 Q66 78 54 90"/>'
+};
+const STROKES = {"日":{"strokes":["M 349 664 Q 348 665 347 666 Q 322 687 292 696 Q 282 697 274 689 Q 270 682 279 670 Q 331 531 294 261 Q 287 216 271 169 Q 262 141 267 118 Q 277 81 291 65 Q 304 50 314 66 Q 324 79 332 102 L 339 137 Q 349 186 350 238 Q 350 316 351 391 L 352 420 Q 353 576 361 626 C 364 652 364 652 349 664 Z","M 608 120 Q 641 78 665 39 Q 675 18 688 19 Q 707 20 724 59 Q 745 104 740 157 Q 728 310 721 593 Q 720 629 738 654 Q 748 669 738 681 Q 716 703 656 730 Q 635 740 617 729 Q 512 684 349 664 C 319 660 332 620 361 626 Q 410 635 590 672 Q 624 679 640 666 Q 691 615 658 164 Q 657 163 657 159 Q 653 143 640 144 C 621 121 602 128 608 120 Z","M 351 391 Q 390 378 433 387 Q 493 399 554 411 Q 582 417 587 421 Q 596 428 591 437 Q 584 447 556 455 Q 531 461 450 435 Q 375 423 352 420 C 322 416 322 400 351 391 Z","M 332 102 Q 345 98 361 100 Q 440 115 608 120 C 638 121 661 122 640 144 Q 633 153 614 166 Q 596 178 561 170 Q 438 146 339 137 C 309 134 303 108 332 102 Z"],"medians":[[[284,684],[321,646],[328,617],[332,516],[323,261],[302,136],[302,70]],[[359,660],[374,648],[388,650],[635,703],[668,687],[690,665],[699,450],[699,159],[685,105],[688,37]],[[357,413],[369,404],[398,404],[534,432],[581,431]],[[340,106],[355,119],[432,130],[585,147],[632,143]]]},"月":{"strokes":["M 398 390 Q 410 502 412 535 L 414 566 Q 417 717 420 735 C 422 758 422 758 405 766 Q 405 767 404 767 Q 353 791 337 787 Q 316 783 334 760 Q 373 697 357 455 Q 353 356 304 239 Q 271 154 155 37 Q 140 24 137 16 Q 136 9 148 10 Q 164 11 186 26 Q 246 69 281 112 Q 333 173 363 244 Q 382 296 394 361 L 398 390 Z","M 420 735 Q 429 735 609 769 Q 631 773 637 762 Q 656 713 657 390 Q 657 128 640 101 Q 634 94 612 99 Q 581 105 549 111 Q 527 117 528 107 Q 595 55 633 16 Q 649 -3 665 -9 Q 675 -13 685 -2 Q 730 53 725 113 Q 712 321 709 657 Q 708 721 723 750 Q 736 772 723 783 Q 698 804 658 820 Q 639 827 621 820 Q 569 793 536 785 Q 493 773 405 766 C 375 763 390 730 420 735 Z","M 412 535 Q 442 529 533 542 Q 587 551 594 554 Q 603 561 599 569 Q 592 579 566 587 Q 538 594 511 583 Q 487 576 462 572 Q 440 568 414 566 C 384 564 382 540 412 535 Z","M 394 361 Q 428 351 561 374 Q 564 375 568 375 Q 590 379 594 382 Q 603 389 599 397 Q 592 407 566 415 Q 538 421 511 411 Q 484 404 456 397 Q 428 393 398 390 C 368 387 365 368 394 361 Z"],"medians":[[[339,773],[379,742],[387,685],[385,504],[366,342],[341,259],[296,169],[236,93],[184,43],[145,17]],[[415,764],[429,752],[503,762],[634,796],[666,780],[681,758],[687,291],[683,93],[664,56],[632,63],[538,104]],[[417,542],[430,550],[535,566],[588,564]],[[399,368],[413,375],[535,394],[588,392]]]},"山":{"strokes":["M 536 209 Q 546 407 552 587 Q 556 633 562 664 Q 569 691 574 710 Q 578 723 554 740 Q 512 762 484 767 Q 465 771 456 760 Q 447 751 457 734 Q 488 688 489 655 Q 499 444 488 200 C 487 170 534 179 536 209 Z","M 796 244 Q 657 232 536 209 L 488 200 Q 379 182 284 155 Q 256 148 263 180 Q 267 253 272 329 Q 275 357 263 373 Q 220 416 190 409 Q 178 403 188 382 Q 224 309 215 236 Q 211 166 182 133 Q 161 112 170 96 Q 183 78 203 66 Q 219 57 230 67 Q 243 83 283 99 Q 440 151 606 182 Q 757 210 789 197 C 819 193 826 247 796 244 Z","M 789 197 Q 783 166 774 145 Q 756 118 785 55 Q 795 36 809 49 Q 837 73 846 173 Q 868 386 890 427 Q 900 443 889 460 Q 867 479 831 501 Q 816 510 802 503 Q 793 499 796 484 Q 823 435 796 244 L 789 197 Z"],"medians":[[[472,748],[525,700],[514,235],[493,208]],[[196,398],[217,379],[239,340],[243,263],[233,126],[282,127],[380,155],[575,197],[710,218],[772,221],[788,237]],[[810,490],[826,477],[849,433],[798,57]]]},"水":{"strokes":["M 535 506 Q 538 699 560 762 Q 578 793 520 817 Q 486 836 465 830 Q 447 823 463 799 Q 485 771 486 736 Q 490 697 478 121 Q 477 97 463 88 Q 454 81 432 88 Q 407 94 382 99 Q 348 111 351 100 Q 352 93 373 78 Q 440 24 457 -5 Q 476 -41 493 -42 Q 508 -43 524 -7 Q 543 41 541 117 Q 531 294 534 470 L 535 506 Z","M 154 501 Q 141 501 139 492 Q 138 485 153 477 Q 199 452 227 461 Q 333 489 343 489 Q 359 486 347 456 Q 296 326 249 262 Q 201 190 114 119 Q 99 106 110 103 Q 120 102 141 113 Q 217 153 281 224 Q 342 288 419 454 Q 429 478 441 489 Q 456 501 447 511 Q 437 524 399 537 Q 378 549 336 530 Q 270 509 154 501 Z","M 590 446 Q 630 476 766 584 Q 787 603 814 615 Q 838 627 825 647 Q 809 666 779 681 Q 752 696 738 692 Q 723 691 729 675 Q 735 639 659 553 Q 620 508 577 459 C 557 436 566 428 590 446 Z","M 577 459 Q 555 484 535 506 C 515 528 516 494 534 470 Q 756 161 817 160 Q 898 169 967 175 Q 995 178 996 185 Q 997 192 964 205 Q 810 253 753 295 Q 690 346 590 446 L 577 459 Z"],"medians":[[[473,814],[500,795],[521,770],[508,455],[507,91],[485,42],[442,56],[371,91],[369,98],[358,98]],[[147,491],[209,482],[354,512],[381,505],[392,495],[384,459],[353,387],[280,261],[187,160],[113,110]],[[737,682],[750,671],[766,637],[721,583],[591,461],[590,452]],[[539,500],[550,465],[618,387],[729,271],[782,229],[820,207],[990,185]]]},"火":{"strokes":["M 226 483 Q 254 443 285 393 Q 295 375 312 372 Q 324 369 333 381 Q 342 396 342 430 Q 342 472 235 536 Q 220 543 213 543 Q 206 540 204 526 Q 205 513 226 483 Z","M 690 568 Q 677 547 584 441 Q 571 422 592 425 Q 638 449 738 513 Q 762 532 791 543 Q 816 553 805 575 Q 789 597 759 615 Q 731 633 715 629 Q 700 628 704 612 Q 708 590 690 568 Z","M 511 382 Q 520 439 529 618 Q 530 669 548 728 Q 554 741 543 750 Q 521 769 479 785 Q 454 795 434 789 Q 410 779 430 759 Q 464 725 465 690 Q 469 500 448 374 Q 427 209 284 106 Q 244 81 186 49 Q 170 43 167 39 Q 160 32 179 29 Q 197 28 258 48 Q 301 61 365 101 Q 414 131 442 172 Q 484 232 504 341 L 511 382 Z","M 504 341 Q 597 175 715 40 Q 740 9 767 9 Q 843 13 911 17 Q 939 18 940 25 Q 941 32 910 48 Q 753 117 709 157 Q 592 268 511 382 C 493 406 489 367 504 341 Z"],"medians":[[[216,534],[299,440],[316,391]],[[714,618],[736,593],[744,571],[696,522],[587,433]],[[436,773],[475,753],[497,733],[503,713],[488,443],[470,321],[456,275],[418,195],[368,138],[279,78],[174,36]],[[513,375],[521,341],[606,223],[689,127],[745,76],[768,60],[934,25]]]},"木":{"strokes":["M 524 533 Q 537 536 755 560 Q 768 557 779 573 Q 780 586 754 600 Q 709 627 634 603 Q 526 582 524 580 L 479 572 Q 404 563 234 546 Q 200 542 226 521 Q 265 491 291 494 Q 309 503 446 521 L 524 533 Z","M 524 580 Q 524 682 544 758 Q 559 783 532 802 Q 516 814 485 833 Q 460 851 439 834 Q 433 828 440 813 Q 474 762 476 711 Q 477 647 479 572 L 477 458 Q 474 208 466 155 Q 442 46 456 5 Q 460 -7 466 -21 Q 473 -40 481 -43 Q 488 -50 495 -41 Q 504 -37 514 -15 Q 524 10 523 44 Q 522 90 523 480 L 524 580 Z","M 446 521 Q 368 337 127 132 Q 114 119 124 117 Q 134 113 146 119 Q 276 176 403 344 Q 472 450 477 458 C 528 538 464 563 446 521 Z","M 523 480 Q 607 338 716 186 Q 737 159 774 157 Q 901 147 942 150 Q 954 151 957 157 Q 957 164 941 173 Q 773 251 721 302 Q 628 398 523 532 Q 523 533 524 533 L 524 533 C 506 558 508 506 523 480 Z"],"medians":[[[228,534],[280,522],[695,584],[728,584],[766,574]],[[453,825],[506,771],[498,218],[486,-29]],[[474,519],[459,504],[447,460],[404,389],[332,297],[244,206],[179,154],[130,124]],[[528,513],[549,470],[641,344],[749,220],[789,200],[951,159]]]},"人":{"strokes":["M 475 485 Q 547 653 563 683 Q 573 695 565 708 Q 558 721 519 742 Q 491 757 480 754 Q 462 750 465 730 Q 484 537 292 308 Q 280 296 269 284 Q 212 217 68 102 Q 58 92 66 89 Q 76 86 90 92 Q 190 138 274 210 Q 380 294 462 456 L 475 485 Z","M 462 456 Q 480 423 575 292 Q 666 171 733 101 Q 764 67 793 69 Q 881 75 958 79 Q 991 80 992 89 Q 993 98 956 112 Q 772 178 740 205 Q 617 304 490 466 Q 481 476 475 485 C 457 509 447 482 462 456 Z"],"medians":[[[483,736],[508,702],[511,678],[473,552],[408,416],[328,303],[271,244],[144,139],[72,95]],[[474,477],[477,459],[490,439],[571,333],[691,200],[753,145],[798,119],[986,90]]]},"大":{"strokes":["M 494 476 Q 542 485 795 501 Q 817 502 822 512 Q 826 525 808 540 Q 750 580 707 569 Q 631 550 500 522 L 436 509 Q 331 490 213 469 Q 189 465 208 447 Q 241 420 294 432 Q 357 453 431 465 L 494 476 Z","M 487 437 Q 491 456 494 476 L 500 522 Q 510 711 528 763 Q 534 776 523 786 Q 501 805 459 822 Q 434 832 414 825 Q 390 816 410 796 Q 444 762 444 726 Q 445 602 436 509 L 431 465 Q 398 275 310 179 Q 303 173 297 166 Q 251 118 148 55 Q 133 48 130 43 Q 124 36 144 34 Q 195 34 300 104 Q 385 173 414 218 Q 444 266 480 396 L 487 437 Z","M 480 396 Q 501 357 575 245 Q 657 124 718 56 Q 746 22 774 22 Q 856 28 928 32 Q 959 33 959 41 Q 960 50 927 66 Q 753 144 719 174 Q 614 267 500 419 Q 493 429 487 437 C 469 461 465 422 480 396 Z"],"medians":[[[210,458],[268,453],[514,503],[719,534],[770,529],[810,517]],[[416,810],[444,799],[482,759],[469,518],[448,394],[426,320],[386,231],[361,196],[307,140],[202,67],[138,41]],[[486,430],[500,393],[576,284],[660,182],[722,118],[774,77],[953,42]]]},"口":{"strokes":["M 295 571 Q 267 590 236 597 Q 227 600 221 594 Q 211 587 223 573 Q 281 477 292 248 Q 293 176 338 142 Q 339 141 343 139 Q 365 133 365 170 Q 365 174 365 177 L 360 223 Q 327 406 322 528 C 321 555 320 555 295 571 Z","M 719 261 Q 755 472 821 538 Q 845 563 824 589 Q 802 607 729 642 Q 704 652 674 641 Q 515 587 295 571 C 265 569 293 522 322 528 Q 331 529 345 533 Q 493 555 634 577 Q 671 584 685 568 Q 707 549 703 505 Q 684 372 654 268 C 646 239 714 231 719 261 Z","M 365 177 Q 372 177 383 178 Q 495 200 738 212 Q 751 213 754 224 Q 755 234 719 261 C 698 277 683 274 654 268 Q 491 235 360 223 C 330 220 335 176 365 177 Z"],"medians":[[[229,584],[272,548],[287,517],[330,203],[348,152]],[[304,569],[333,552],[488,574],[663,608],[700,607],[720,598],[759,559],[758,552],[694,295],[661,273]],[[369,185],[394,203],[651,238],[710,236],[744,224]]]},"目":{"strokes":["M 329 714 Q 320 723 298 731 Q 286 737 273 732 Q 266 726 272 712 Q 275 699 281 685 Q 309 624 291 287 Q 285 239 271 184 Q 256 121 295 70 Q 308 54 320 69 Q 335 87 334 115 L 338 152 Q 339 180 340 216 Q 341 280 342 336 L 342 369 Q 343 439 345 493 L 346 525 Q 349 646 351 660 Q 352 670 352 677 C 353 698 353 698 329 714 Z","M 597 135 Q 637 86 665 43 Q 675 22 688 23 Q 707 24 724 63 Q 743 108 739 161 Q 726 329 717 637 Q 716 674 735 699 Q 745 714 735 725 Q 713 747 653 775 Q 632 785 614 775 Q 494 727 329 714 C 299 711 322 673 352 677 Q 361 677 586 717 Q 620 723 636 710 Q 676 667 660 203 Q 657 181 656 163 Q 652 144 633 149 C 608 132 591 142 597 135 Z","M 345 493 Q 369 486 539 511 Q 542 512 548 512 Q 581 518 586 522 Q 593 529 590 537 Q 584 549 558 556 Q 530 563 503 553 Q 466 543 426 535 Q 389 529 346 525 C 316 522 315 498 345 493 Z","M 342 336 Q 382 329 540 348 Q 544 349 550 349 Q 584 353 589 358 Q 598 365 594 373 Q 588 385 562 393 Q 535 400 507 392 Q 470 382 428 376 Q 388 370 342 369 C 312 368 312 340 342 336 Z","M 334 115 Q 376 130 597 135 C 627 136 641 136 633 149 Q 630 159 604 178 Q 588 188 554 183 Q 436 161 338 152 C 308 149 305 107 334 115 Z"],"medians":[[[281,723],[309,693],[320,667],[321,645],[317,286],[302,147],[308,76]],[[338,711],[365,698],[385,700],[636,747],[665,730],[687,706],[697,152],[683,110],[605,132]],[[348,498],[368,510],[516,532],[578,532]],[[346,342],[365,353],[462,359],[540,372],[581,369]],[[335,121],[361,139],[483,152],[576,160],[626,150]]]},"雨":{"strokes":["M 502 676 Q 587 689 679 701 Q 743 711 753 719 Q 763 726 758 736 Q 752 749 723 758 Q 692 767 661 756 Q 588 737 509 722 Q 422 709 321 705 Q 284 701 308 682 Q 350 655 424 667 Q 440 670 458 670 L 502 676 Z","M 219 488 Q 191 512 164 517 Q 158 520 153 513 Q 149 506 153 492 Q 184 438 187 392 Q 196 284 185 165 Q 181 140 192 118 Q 205 97 224 84 Q 239 75 241 87 Q 248 91 250 115 Q 256 142 246 231 Q 234 390 234 450 C 234 476 234 476 219 488 Z","M 529 507 Q 559 514 789 532 Q 808 533 814 524 Q 824 517 822 466 Q 816 258 783 141 Q 773 105 742 111 Q 703 120 668 127 Q 655 131 654 125 Q 653 118 664 107 Q 740 49 761 17 Q 771 -1 784 2 Q 800 3 815 33 Q 843 76 852 129 Q 868 199 882 446 Q 885 491 899 515 Q 917 537 903 542 Q 887 558 849 576 Q 825 592 799 581 Q 763 571 672 560 Q 596 553 530 543 L 485 536 Q 430 529 386 519 Q 301 501 219 488 C 189 483 206 440 234 450 Q 255 468 486 500 L 529 507 Z","M 530 543 Q 531 589 541 623 Q 548 636 546 646 Q 540 653 502 676 C 476 692 443 696 458 670 Q 458 669 460 665 Q 482 635 483 604 Q 484 573 485 536 L 486 500 Q 486 281 474 230 Q 459 203 485 142 Q 491 127 497 125 Q 503 119 508 126 Q 515 130 523 147 Q 530 166 530 193 Q 529 224 529 507 L 530 543 Z","M 327 380 Q 378 347 405 341 Q 415 341 420 352 Q 423 362 418 373 Q 399 409 331 409 L 330 409 Q 317 410 312 406 Q 308 405 311 396 Q 314 389 327 380 Z","M 319 246 Q 370 206 395 201 Q 407 201 412 212 Q 415 222 411 235 Q 404 253 388 260 Q 369 270 324 277 Q 311 278 304 275 Q 300 274 303 264 Q 306 255 319 246 Z","M 611 413 Q 669 383 697 382 Q 709 383 712 395 Q 713 407 707 418 Q 689 445 632 445 Q 598 445 591 439 Q 587 436 592 428 Q 596 419 611 413 Z","M 609 269 Q 658 233 686 228 Q 699 228 704 240 Q 707 252 702 264 Q 684 297 633 300 Q 600 304 592 299 Q 588 298 591 287 Q 594 278 609 269 Z"],"medians":[[[312,695],[343,687],[396,686],[520,701],[698,734],[747,730]],[[162,506],[196,471],[209,425],[217,303],[218,146],[232,89]],[[232,457],[246,475],[259,479],[510,523],[813,557],[845,540],[855,530],[858,511],[840,271],[826,174],[808,104],[780,69],[679,109],[661,123]],[[465,670],[498,651],[511,625],[507,312],[499,210],[502,136]],[[318,400],[372,381],[405,357]],[[310,269],[373,239],[396,218]],[[598,434],[670,415],[697,398]],[[598,292],[663,266],[687,246]]]},"田":{"strokes":["M 225 620 Q 201 636 175 642 Q 168 646 161 639 Q 151 632 163 619 Q 163 616 169 607 Q 230 487 231 222 Q 234 140 277 112 L 279 111 Q 300 104 302 142 Q 302 152 301 164 L 297 200 Q 296 213 292 227 Q 264 473 260 573 Q 260 574 261 574 C 261 598 251 605 225 620 Z","M 669 194 Q 679 166 703 111 Q 712 92 723 92 Q 741 93 753 123 Q 805 217 816 348 Q 829 430 840 523 Q 847 581 873 615 Q 894 639 879 655 Q 854 680 798 705 Q 776 717 738 703 Q 626 666 496 644 Q 385 629 225 620 C 195 618 232 568 261 574 Q 348 592 461 609 L 513 617 Q 600 632 701 646 Q 750 655 768 632 Q 778 610 779 586 Q 769 414 727 248 Q 723 218 710 216 C 695 190 658 222 669 194 Z","M 529 394 Q 598 404 660 411 Q 685 414 677 428 Q 667 444 640 450 Q 613 454 530 436 L 478 426 Q 408 413 345 402 Q 326 398 347 382 Q 363 370 394 375 Q 436 382 478 387 L 529 394 Z","M 530 436 Q 533 598 534 598 Q 522 610 513 617 C 490 636 446 635 461 609 Q 465 602 470 594 Q 477 575 478 426 L 478 387 Q 478 320 478 219 C 478 189 524 196 524 226 Q 525 316 529 394 L 530 436 Z","M 301 164 Q 419 185 669 194 C 699 195 737 203 710 216 Q 707 216 675 236 Q 653 251 524 226 L 478 219 Q 381 207 297 200 C 267 197 271 159 301 164 Z"],"medians":[[[168,630],[204,600],[225,563],[253,357],[267,183],[285,124]],[[234,618],[277,600],[518,632],[739,675],[770,675],[804,655],[823,634],[792,401],[761,236],[746,196],[726,169],[724,108]],[[346,392],[383,391],[601,427],[642,430],[665,423]],[[468,608],[503,582],[502,251],[484,228]],[[305,171],[320,185],[393,194],[604,216],[696,217]]]},"门":{"strokes":["M 299 746 Q 359 655 388 651 Q 404 647 415 669 Q 419 685 409 711 Q 399 733 371 747 Q 328 774 308 779 Q 296 783 294 768 Q 291 758 299 746 Z","M 180 682 Q 205 622 204 550 Q 205 277 161 146 Q 139 83 178 38 Q 191 22 203 38 Q 242 80 244 243 Q 250 564 267 644 Q 270 665 251 676 Q 226 698 194 708 Q 184 711 176 701 Q 172 694 180 682 Z","M 519 749 Q 500 750 505 738 Q 512 725 537 712 Q 553 702 618 719 Q 732 755 754 717 Q 761 698 765 648 Q 783 405 769 128 Q 768 88 753 76 Q 738 66 666 85 Q 650 89 650 79 Q 651 72 664 64 Q 728 16 762 -21 Q 784 -42 797 -39 Q 810 -36 822 -6 Q 838 40 837 110 Q 819 498 822 642 Q 822 685 835 709 Q 848 733 836 745 Q 826 761 775 787 Q 754 797 689 779 Q 598 758 519 749 Z"],"medians":[[[304,770],[373,704],[393,669]],[[187,695],[219,664],[230,646],[231,631],[219,280],[190,93],[191,44]],[[514,741],[543,732],[570,732],[685,757],[739,761],[769,753],[793,731],[796,721],[801,86],[780,33],[725,47],[658,79]]]},"鱼":{"strokes":["M 430 712 Q 476 766 498 778 Q 508 785 507 799 Q 506 812 483 837 Q 461 859 444 862 Q 426 863 430 841 Q 440 801 344 693 Q 299 644 239 591 Q 229 584 225 578 Q 221 568 234 568 Q 274 568 419 700 L 430 712 Z","M 528 543 Q 550 565 597 617 Q 643 669 686 697 Q 705 709 692 723 Q 677 736 637 760 Q 628 763 580 748 Q 450 715 430 712 C 409 708 409 708 419 700 Q 429 687 456 685 Q 469 684 566 703 Q 579 706 582 702 Q 586 698 580 687 Q 537 599 510 558 Q 503 546 499 538 C 485 512 507 522 528 543 Z","M 298 506 Q 285 512 250 516 Q 237 519 233 513 Q 226 506 237 489 Q 280 401 307 259 Q 313 216 338 188 Q 359 164 363 182 Q 366 192 367 205 L 366 235 Q 363 254 358 277 Q 324 419 314 467 C 308 496 306 503 298 506 Z","M 630 232 Q 649 202 668 192 Q 681 183 698 207 Q 717 241 755 424 Q 765 460 792 488 Q 808 501 794 518 Q 778 537 728 567 Q 706 579 687 571 Q 644 561 588 552 Q 558 548 528 543 L 499 538 Q 459 534 418 526 Q 352 514 298 506 C 268 501 285 459 314 467 Q 377 485 466 498 L 507 505 Q 663 536 684 513 Q 702 492 698 472 Q 662 283 645 265 C 632 238 630 233 630 232 Z","M 525 360 Q 574 367 617 372 Q 641 375 633 388 Q 623 404 598 409 Q 574 413 532 403 Q 529 403 527 401 L 479 390 Q 427 380 380 369 Q 364 366 383 350 Q 393 341 418 345 Q 449 349 479 353 L 525 360 Z","M 520 258 Q 521 313 525 360 L 527 401 Q 527 431 530 461 Q 539 482 507 505 C 483 523 455 526 466 498 Q 475 483 479 390 L 479 353 Q 479 313 480 252 C 480 222 519 228 520 258 Z","M 367 205 Q 376 205 388 206 Q 524 222 630 232 C 660 235 673 253 645 265 Q 639 268 632 270 Q 608 274 520 258 L 480 252 Q 419 245 366 235 C 337 230 337 204 367 205 Z","M 497 66 Q 552 67 605 72 Q 752 84 890 64 Q 915 60 922 70 Q 931 83 918 97 Q 848 167 778 145 Q 630 124 468 112 Q 180 90 116 88 Q 109 88 102 88 Q 87 89 85 76 Q 84 63 104 47 Q 122 34 155 19 Q 167 15 186 23 Q 204 27 279 39 Q 376 58 497 66 Z"],"medians":[[[442,848],[458,823],[462,798],[417,738],[330,647],[270,598],[233,576]],[[426,699],[464,702],[572,727],[598,726],[628,711],[575,624],[506,540]],[[242,506],[275,481],[285,457],[351,187]],[[306,502],[329,490],[428,511],[644,543],[704,541],[717,531],[742,496],[721,428],[695,301],[671,235],[676,204]],[[382,360],[424,361],[559,387],[600,390],[622,383]],[[473,498],[500,476],[503,456],[501,282],[486,261]],[[372,213],[389,223],[617,251],[636,262]],[[99,75],[168,54],[457,89],[803,112],[853,104],[909,81]]]},"鸟":{"strokes":["M 368 698 Q 495 812 498 813 Q 517 826 504 841 Q 488 856 461 866 Q 436 876 424 871 Q 412 868 418 855 Q 425 831 359 721 Q 355 715 352 709 C 338 683 346 678 368 698 Z","M 382 654 Q 389 654 397 658 Q 454 679 600 706 Q 613 707 622 701 Q 635 694 633 673 Q 629 622 602 531 Q 598 506 573 510 Q 543 517 519 523 Q 503 527 506 517 Q 507 507 534 484 Q 565 451 582 417 Q 589 405 602 409 Q 611 412 629 438 Q 657 474 664 519 Q 688 672 705 688 Q 717 698 711 711 Q 701 724 662 748 Q 649 757 592 742 Q 556 741 371 695 C 342 688 353 646 382 654 Z","M 420 606 Q 477 545 498 544 Q 511 544 516 562 Q 517 575 507 593 Q 497 609 474 616 Q 440 631 424 632 Q 415 633 414 622 Q 413 615 420 606 Z","M 747 361 Q 765 360 782 350 Q 795 340 794 320 Q 795 307 773 183 Q 757 110 740 83 Q 728 58 702 61 Q 668 71 634 80 Q 615 86 612 81 Q 609 75 625 63 Q 700 -13 706 -38 Q 710 -48 721 -49 Q 737 -52 773 -18 Q 804 15 814 57 Q 863 318 887 333 Q 897 340 896 348 Q 897 357 862 383 Q 817 413 784 404 Q 760 401 735 398 Q 641 398 485 373 Q 379 361 376 360 Q 357 369 363 487 Q 363 509 365 535 Q 375 644 382 654 C 388 683 388 683 371 695 Q 370 696 368 698 L 352 709 Q 325 728 309 729 Q 296 729 293 718 Q 289 708 299 699 Q 318 666 319 572 Q 313 379 296 346 Q 293 339 295 332 Q 296 322 310 311 Q 325 298 332 297 Q 537 354 747 361 Z","M 401 172 Q 438 175 474 179 Q 574 191 667 183 Q 689 182 694 189 Q 701 202 689 212 Q 626 266 565 245 Q 514 236 364 213 Q 130 186 117 184 Q 105 184 104 173 Q 104 163 121 149 Q 163 122 194 134 Q 239 152 359 167 Q 378 170 401 172 Z"],"medians":[[[425,861],[437,854],[454,827],[391,737],[375,726],[372,713],[360,712]],[[388,663],[396,680],[578,722],[627,726],[648,720],[666,702],[643,563],[623,495],[600,470],[514,516]],[[426,620],[479,585],[498,560]],[[307,715],[339,681],[347,655],[336,433],[338,341],[382,335],[570,367],[729,380],[801,375],[824,361],[838,344],[789,105],[764,42],[735,15],[695,31],[617,78]],[[115,173],[140,163],[174,160],[299,184],[599,219],[684,197]]]},"竹":{"strokes":["M 236 463 Q 285 536 336 636 Q 361 694 387 722 Q 397 734 390 748 Q 386 761 354 783 Q 324 799 305 798 Q 286 795 295 773 Q 314 737 302 706 Q 266 600 208 500 Q 151 403 73 297 Q 63 285 61 279 Q 58 266 73 270 Q 116 288 218 438 Q 217 439 218 439 L 236 463 Z","M 218 439 Q 255 420 309 430 L 342 438 Q 498 483 500 483 Q 509 492 504 500 Q 497 512 466 518 Q 435 522 405 508 Q 368 495 326 482 Q 283 472 236 463 C 207 457 191 451 218 439 Z","M 309 430 Q 322 397 299 205 Q 298 198 296 190 Q 295 172 291 163 Q 275 121 322 62 Q 323 61 327 58 Q 337 57 343 68 Q 356 96 354 126 Q 357 342 368 403 Q 371 413 364 420 Q 352 430 342 438 C 319 457 302 459 309 430 Z","M 606 497 Q 646 567 689 663 Q 708 715 729 743 Q 736 756 730 769 Q 723 782 689 802 Q 658 817 638 814 Q 619 810 631 787 Q 650 757 642 728 Q 618 631 574 537 Q 532 447 470 346 Q 461 333 460 326 Q 459 314 473 319 Q 507 332 589 468 L 606 497 Z","M 717 476 Q 802 500 929 518 Q 944 522 944 529 Q 944 542 918 558 Q 876 585 808 551 Q 784 544 606 497 C 577 489 560 475 589 468 Q 616 459 674 467 L 717 476 Z","M 671 103 Q 626 121 583 138 Q 570 142 571 134 Q 571 127 581 118 Q 663 37 690 -9 Q 705 -28 722 -14 Q 761 25 764 95 Q 757 150 756 352 Q 757 391 768 417 Q 778 436 760 450 Q 739 468 717 476 C 690 489 661 494 674 467 Q 702 410 702 374 Q 708 214 701 129 Q 700 111 690 105 Q 683 99 671 103 Z"],"medians":[[[306,783],[325,769],[347,738],[301,625],[196,438],[114,325],[70,279]],[[227,442],[350,463],[445,494],[470,497],[497,491]],[[315,429],[341,404],[321,148],[330,67]],[[641,799],[660,787],[685,753],[675,716],[596,526],[521,393],[469,328]],[[595,471],[623,484],[676,491],[859,538],[891,541],[934,531]],[[683,461],[714,447],[731,424],[727,89],[706,57],[690,61],[578,132]]]},"子":{"strokes":["M 544 561 Q 575 580 648 638 Q 679 666 700 671 Q 737 683 739 698 Q 740 708 705 746 Q 672 782 661 780 Q 657 783 644 778 Q 575 748 344 719 Q 323 720 309 722 Q 290 726 283 715 Q 280 708 288 697 Q 298 684 322 666 Q 343 650 354 650 Q 364 649 384 662 Q 420 690 607 732 Q 632 738 637 735 Q 643 731 642 723 Q 642 714 543 589 Q 534 580 529 573 C 509 550 519 545 544 561 Z","M 529 573 Q 505 588 486 592 Q 474 596 466 591 Q 462 587 474 574 Q 495 544 508 451 L 513 407 Q 541 169 492 90 Q 489 83 482 81 Q 467 77 356 100 Q 349 100 346 97 Q 345 93 354 85 Q 429 30 470 -13 Q 483 -26 492 -24 Q 505 -23 527 -1 Q 575 44 576 136 Q 583 239 562 411 L 557 457 Q 551 505 549 542 Q 549 554 544 561 L 529 573 Z","M 508 451 Q 499 452 299 429 Q 227 419 121 418 Q 108 418 106 406 Q 105 393 124 378 Q 142 365 174 353 Q 186 349 204 357 Q 222 363 297 375 Q 393 397 513 407 L 562 411 Q 769 430 888 417 Q 937 417 940 418 Q 940 421 942 421 Q 949 434 937 447 Q 864 513 800 491 Q 739 479 675 469 Q 605 463 557 457 L 508 451 Z"],"medians":[[[294,711],[355,686],[462,717],[620,752],[658,752],[675,732],[681,708],[549,578],[536,574]],[[472,588],[516,549],[530,478],[550,263],[549,179],[537,99],[523,64],[505,42],[490,34],[383,79],[368,91],[353,93]],[[119,405],[142,394],[186,386],[410,420],[826,459],[855,457],[916,439],[937,422]]]},"羊":{"strokes":["M 366 769 Q 391 745 419 716 Q 432 703 448 703 Q 458 703 465 717 Q 469 732 462 761 Q 453 791 362 818 Q 346 822 340 819 Q 336 815 336 802 Q 339 792 366 769 Z","M 637 819 Q 624 797 551 711 Q 541 693 558 697 Q 609 724 637 743 Q 707 791 726 798 Q 748 808 738 827 Q 725 846 697 861 Q 672 876 659 874 Q 646 873 649 858 Q 653 839 637 819 Z","M 539 604 Q 731 640 737 645 Q 747 654 743 663 Q 736 676 705 685 Q 671 692 583 665 Q 441 632 316 623 Q 276 619 304 599 Q 349 572 409 583 Q 445 589 482 595 L 539 604 Z","M 539 445 Q 584 455 631 463 Q 679 473 686 479 Q 696 486 691 496 Q 684 508 654 516 Q 623 523 593 512 Q 565 503 539 495 L 480 481 Q 414 468 339 461 Q 302 457 328 438 Q 364 416 444 428 Q 460 431 479 434 L 539 445 Z","M 539 289 Q 746 313 903 296 Q 936 296 941 300 Q 941 301 942 301 Q 949 314 937 327 Q 864 393 799 371 Q 715 356 539 336 L 478 329 Q 354 317 290 309 Q 217 299 109 298 Q 96 298 94 286 Q 93 273 112 258 Q 130 245 162 233 Q 174 229 192 237 Q 210 243 286 255 Q 373 274 478 285 L 539 289 Z","M 478 285 Q 478 -40 499 -62 Q 511 -74 522 -49 Q 538 -10 539 195 Q 539 243 539 289 L 539 336 Q 539 391 539 445 L 539 495 Q 539 550 539 604 C 539 634 483 625 482 595 Q 481 540 480 481 L 479 434 Q 478 382 478 329 L 478 285 Z"],"medians":[[[345,813],[421,760],[446,723]],[[659,863],[685,822],[633,769],[577,720],[564,715],[563,708]],[[307,613],[330,605],[383,604],[576,635],[668,658],[730,657]],[[331,451],[371,444],[414,447],[482,457],[608,488],[680,490]],[[107,285],[171,266],[413,301],[824,339],[885,329],[935,307]],[[533,596],[510,571],[507,-54]]]},"川":{"strokes":["M 243 634 Q 279 580 265 371 Q 258 316 235 251 Q 214 194 131 99 Q 115 84 112 77 Q 111 70 124 70 Q 164 73 233 149 Q 315 251 329 461 Q 332 576 336 609 Q 342 631 318 642 Q 263 667 246 663 Q 224 659 243 634 Z","M 458 602 Q 500 502 462 251 Q 453 209 484 163 L 486 161 Q 496 149 508 162 Q 535 207 533 266 Q 524 420 536 528 Q 537 549 541 567 Q 548 592 526 605 Q 507 617 488 627 Q 475 631 464 626 Q 454 619 458 602 Z","M 688 96 Q 678 56 706 -10 Q 713 -28 721 -31 Q 728 -38 735 -30 Q 765 -9 762 56 Q 747 584 769 693 Q 770 702 773 710 Q 782 726 779 740 Q 772 750 713 784 Q 688 802 667 785 Q 661 779 669 764 Q 702 715 703 662 Q 721 245 690 105 Q 689 102 688 96 Z"],"medians":[[[248,648],[267,639],[296,609],[298,434],[285,330],[265,258],[231,188],[172,116],[120,78]],[[473,613],[505,575],[497,168]],[[681,776],[710,754],[734,723],[733,239],[723,76],[727,-16]]]},"土":{"strokes":["M 535 428 Q 602 441 673 451 Q 739 464 749 472 Q 759 481 755 490 Q 748 505 715 514 Q 681 523 647 511 Q 592 495 537 481 L 483 470 Q 395 454 293 449 Q 251 445 280 424 Q 320 397 409 409 Q 445 415 483 420 L 535 428 Z","M 521 151 Q 528 293 535 428 L 537 481 Q 538 595 566 720 Q 570 733 546 751 Q 504 773 475 779 Q 456 783 446 773 Q 436 763 447 746 Q 481 694 481 658 Q 484 567 483 470 L 483 420 Q 480 290 471 145 C 469 115 520 121 521 151 Z","M 471 145 Q 314 130 132 111 Q 107 110 125 87 Q 162 50 211 60 Q 452 121 842 114 Q 875 113 903 112 Q 928 111 935 122 Q 942 137 922 154 Q 847 212 795 192 Q 689 176 521 151 L 471 145 Z"],"medians":[[[283,438],[312,430],[379,430],[486,445],[692,487],[741,485]],[[461,760],[517,714],[518,685],[498,173],[476,153]],[[129,99],[188,87],[378,115],[818,156],[866,149],[922,129]]]},"云":{"strokes":["M 351 652 Q 311 645 339 627 Q 382 600 444 615 Q 546 634 651 656 Q 700 666 707 673 Q 716 682 711 691 Q 704 704 672 712 Q 648 718 540 685 Q 444 661 351 652 Z","M 512 420 Q 633 436 814 438 Q 893 435 900 448 Q 906 461 887 476 Q 830 518 772 506 Q 613 473 146 409 Q 122 406 140 387 Q 156 372 176 366 Q 198 360 217 366 Q 323 397 446 411 L 512 420 Z","M 689 193 Q 535 174 377 151 Q 364 148 362 152 Q 359 156 367 167 Q 482 339 527 384 Q 543 399 532 409 Q 525 416 512 420 C 486 435 448 441 446 411 Q 446 305 322 179 Q 298 160 266 138 Q 221 122 244 75 Q 254 53 268 47 Q 277 43 288 49 Q 417 122 698 169 Q 701 170 705 171 C 734 177 719 197 689 193 Z","M 705 171 Q 736 128 771 75 Q 784 51 799 44 Q 808 41 817 50 Q 833 62 827 110 Q 823 176 643 294 Q 636 301 631 288 Q 627 275 637 262 Q 662 231 689 193 L 705 171 Z"],"medians":[[[342,641],[365,634],[416,634],[645,684],[699,684]],[[143,398],[197,389],[410,428],[775,472],[816,473],[890,455]],[[521,398],[496,391],[475,374],[421,274],[344,172],[325,121],[374,120],[575,163],[652,176],[700,176]],[[642,281],[776,136],[796,97],[804,61]]]},"牛":{"strokes":["M 343 575 Q 344 576 345 577 Q 369 617 390 649 Q 400 662 385 678 Q 337 711 311 706 Q 299 703 303 688 Q 321 615 236 498 Q 227 494 197 449 Q 188 433 204 438 Q 220 441 242 458 Q 297 501 331 554 L 343 575 Z","M 559 559 Q 736 596 742 601 Q 752 610 747 619 Q 740 632 708 640 Q 677 647 643 635 Q 601 622 561 610 L 504 597 Q 431 582 347 576 Q 343 576 343 575 C 313 571 310 571 331 554 Q 364 521 441 537 Q 471 543 503 548 L 559 559 Z","M 556 343 Q 676 356 843 356 Q 877 356 906 357 Q 931 357 936 368 Q 943 381 923 399 Q 853 451 786 429 Q 692 411 556 387 L 501 379 Q 326 354 119 327 Q 94 324 113 303 Q 129 287 152 281 Q 177 274 197 280 Q 318 314 455 331 Q 476 335 501 337 L 556 343 Z","M 501 337 Q 491 -35 512 -68 Q 527 -84 536 -62 Q 557 -14 556 343 L 556 387 Q 557 486 559 559 L 561 610 Q 564 746 584 778 Q 593 799 573 815 Q 548 834 503 847 Q 482 853 469 838 Q 459 829 472 817 Q 503 790 505 753 Q 505 692 504 597 L 503 548 Q 502 458 501 379 L 501 337 Z"],"medians":[[[314,694],[346,654],[336,626],[292,540],[249,485],[207,448]],[[341,555],[427,558],[568,584],[678,614],[735,612]],[[116,315],[153,306],[185,306],[425,348],[824,396],[883,388],[922,375]],[[477,828],[494,826],[518,811],[541,782],[529,492],[523,-62]]]},"手":{"strokes":["M 502 718 Q 550 731 590 746 Q 641 759 683 764 Q 701 763 706 771 Q 710 781 700 795 Q 679 814 634 837 Q 619 847 605 847 Q 596 844 594 832 Q 591 802 411 730 Q 365 714 310 696 Q 303 687 310 684 Q 328 678 449 707 Q 458 708 468 711 L 502 718 Z","M 555 563 Q 697 591 706 599 Q 716 606 711 616 Q 704 628 674 636 Q 644 643 547 611 L 506 600 Q 496 599 486 596 Q 413 580 327 574 Q 290 568 315 550 Q 358 528 428 540 Q 468 549 513 554 L 555 563 Z","M 575 389 Q 687 398 843 397 Q 927 394 935 406 Q 942 419 923 436 Q 863 479 820 471 Q 723 452 571 429 L 525 422 Q 513 422 503 420 Q 325 398 115 373 Q 90 372 108 351 Q 124 335 145 329 Q 169 322 187 328 Q 352 373 527 385 L 575 389 Z","M 527 385 Q 536 154 492 78 Q 488 69 479 66 Q 467 62 376 87 Q 369 88 366 85 Q 365 81 373 73 Q 437 19 470 -22 Q 482 -35 489 -33 Q 505 -32 532 -3 Q 590 57 589 171 Q 590 237 575 389 L 571 429 Q 562 519 555 563 L 547 611 Q 541 650 540 680 Q 540 699 528 706 Q 515 713 502 718 C 475 730 454 737 468 711 Q 486 687 506 600 L 513 554 Q 520 493 525 422 L 527 385 Z"],"medians":[[[696,777],[623,796],[504,743],[388,705],[314,690]],[[319,563],[387,557],[515,578],[654,611],[700,610]],[[111,362],[168,352],[395,390],[830,435],[869,430],[926,412]],[[474,710],[512,683],[538,532],[557,281],[556,186],[548,115],[520,46],[492,22],[372,81]]]},"心":{"strokes":["M 171 459 Q 147 381 112 311 Q 91 269 117 230 Q 129 209 152 227 Q 177 249 190 289 Q 211 344 208 392 Q 211 432 199 462 Q 192 472 185 472 Q 175 469 171 459 Z","M 863 228 Q 859 243 834 262 Q 797 290 698 391 Q 691 398 685 398 Q 682 397 684 389 Q 708 338 732 281 Q 742 257 728 241 Q 689 208 550 226 Q 441 244 397 323 Q 370 377 355 435 Q 348 463 324 476 Q 306 486 299 478 Q 295 474 302 454 Q 312 429 335 363 Q 372 224 476 178 Q 495 171 521 163 Q 710 115 851 212 Q 866 221 863 228 Z","M 441 617 Q 475 578 511 531 Q 524 515 541 513 Q 553 512 561 525 Q 568 541 564 574 Q 560 619 444 670 Q 428 677 420 675 Q 414 672 414 658 Q 415 645 441 617 Z","M 760 585 Q 814 536 877 465 Q 896 441 914 437 Q 924 436 933 447 Q 948 463 932 514 Q 922 563 840 592 Q 789 613 761 621 Q 751 627 748 612 Q 747 596 760 585 Z"],"medians":[[[185,462],[176,372],[133,236]],[[306,473],[333,435],[369,327],[400,274],[429,244],[471,215],[538,193],[634,183],[693,187],[748,205],[784,234],[773,267],[691,393]],[[425,667],[520,581],[542,534]],[[761,607],[838,558],[886,518],[915,457]]]},"耳":{"strokes":["M 636 765 Q 715 774 784 778 Q 796 777 807 790 Q 808 803 783 816 Q 747 844 662 821 Q 499 791 294 773 Q 263 772 231 768 Q 198 767 222 745 Q 255 715 305 722 Q 312 723 323 724 L 382 733 Q 463 748 561 757 L 636 765 Z","M 323 724 Q 336 697 337 352 C 337 322 384 327 385 357 Q 386 418 388 475 L 389 506 Q 390 555 392 600 L 393 628 Q 393 665 396 692 Q 402 711 382 733 C 363 757 316 753 323 724 Z","M 641 388 Q 641 655 656 730 Q 659 749 644 760 Q 640 763 636 765 C 615 786 549 785 561 757 Q 585 702 587 689 Q 590 661 587 380 L 586 339 Q 577 -6 601 -41 Q 607 -48 615 -46 Q 631 -37 638 28 Q 648 125 645 223 Q 642 260 642 341 L 641 388 Z","M 392 600 Q 434 594 538 619 Q 538 620 540 620 Q 547 627 543 634 Q 536 644 511 649 Q 510 649 393 628 C 363 623 362 603 392 600 Z","M 388 475 Q 440 466 553 493 Q 553 494 555 494 Q 562 501 559 509 Q 552 519 526 527 Q 508 530 432 512 Q 411 509 389 506 C 359 502 358 479 388 475 Z","M 642 341 Q 730 345 838 342 Q 922 339 931 350 Q 937 363 919 380 Q 853 431 786 411 Q 722 402 641 388 L 587 380 Q 544 377 499 370 Q 444 364 385 357 L 337 352 Q 228 342 111 329 Q 86 328 104 307 Q 138 273 183 282 Q 373 331 586 339 L 642 341 Z"],"medians":[[[224,757],[249,749],[295,747],[727,803],[796,792]],[[332,721],[362,696],[363,664],[362,379],[342,366]],[[569,749],[616,724],[619,690],[611,-36]],[[397,607],[411,617],[513,631],[535,629]],[[394,483],[413,492],[489,503],[549,504]],[[107,318],[162,307],[423,345],[823,380],[883,371],[924,356]]]},"禾":{"strokes":["M 510 721 Q 597 751 654 756 Q 673 755 679 763 Q 685 775 672 789 Q 650 810 602 834 Q 586 844 570 845 Q 561 841 559 829 Q 553 781 290 693 Q 283 683 290 680 L 456 707 L 510 721 Z","M 537 505 Q 634 523 792 539 Q 805 538 816 553 Q 817 566 790 579 Q 745 606 673 582 Q 609 567 544 553 Q 541 553 539 551 L 487 541 Q 379 526 202 506 Q 168 502 193 481 Q 230 453 256 455 Q 280 464 450 491 L 537 505 Z","M 536 480 Q 536 493 537 505 L 539 551 Q 542 612 555 656 Q 564 671 561 685 Q 554 694 510 721 C 485 737 440 733 456 707 Q 484 667 485 623 Q 486 584 487 541 L 487 425 Q 484 202 478 162 Q 459 53 460 46 Q 460 34 479 -10 Q 486 -28 494 -31 Q 500 -38 508 -29 Q 515 -25 526 -4 Q 536 21 535 53 Q 534 93 536 433 L 536 480 Z","M 450 491 Q 369 314 128 125 Q 113 112 125 109 Q 152 99 249 165 Q 337 222 487 425 C 547 506 473 538 450 491 Z","M 536 433 Q 630 301 750 162 Q 772 137 809 139 Q 935 142 975 148 Q 987 151 989 157 Q 989 164 972 172 Q 824 223 747 279 Q 650 361 536 480 C 515 502 519 457 536 433 Z"],"medians":[[[668,770],[590,791],[527,757],[457,730],[332,701],[326,695],[311,692],[304,697],[297,687]],[[196,494],[256,484],[483,518],[719,562],[754,564],[804,554]],[[464,703],[506,685],[518,659],[499,-17]],[[482,490],[465,471],[456,434],[445,416],[334,276],[227,176],[152,125],[128,117]],[[540,472],[551,441],[612,368],[731,243],[781,200],[819,184],[982,158]]]},"女":{"strokes":["M 445 467 Q 485 576 514 665 Q 526 705 540 732 Q 562 757 524 789 Q 478 825 449 826 Q 433 827 429 815 Q 425 806 434 798 Q 455 774 453 731 Q 441 625 390 461 L 375 416 Q 348 338 337 327 Q 313 309 331 280 Q 340 270 356 274 Q 393 283 491 221 L 535 192 Q 637 132 757 11 Q 776 -8 789 -7 Q 805 -6 805 17 Q 804 54 773 100 Q 755 127 701 153 Q 599 213 569 230 L 519 256 Q 395 320 393 327 Q 393 333 427 423 L 445 467 Z","M 695 496 Q 656 544 628 541 Q 612 540 614 522 Q 618 504 617 486 L 606 440 Q 566 319 519 256 L 491 221 Q 406 128 277 81 Q 256 74 237 65 Q 221 59 233 53 Q 248 49 289 53 Q 356 63 413 95 Q 473 122 535 192 L 569 230 Q 600 275 659 395 Q 669 423 688 447 C 705 472 710 479 695 496 Z","M 688 447 Q 757 456 931 443 Q 956 440 962 449 Q 969 462 957 475 Q 926 503 881 524 Q 866 531 839 522 Q 767 507 695 496 L 617 486 Q 461 471 445 467 L 390 461 Q 314 454 268 447 Q 189 435 73 434 Q 60 434 57 422 Q 57 409 76 394 Q 94 381 126 369 Q 138 365 156 373 Q 205 392 375 416 L 427 423 Q 448 426 606 440 L 688 447 Z"],"medians":[[[442,810],[475,787],[498,746],[453,573],[373,346],[365,309],[498,244],[675,132],[740,81],[787,11]],[[628,527],[652,492],[651,462],[587,314],[549,249],[520,214],[452,148],[384,105],[321,78],[238,58]],[[70,420],[138,402],[383,440],[857,487],[913,474],[950,458]]]},"车":{"strokes":["M 452 611 Q 558 627 670 641 Q 737 651 748 660 Q 758 667 754 678 Q 747 693 715 703 Q 681 713 647 702 Q 569 680 486 666 Q 482 666 477 664 L 424 657 Q 357 651 286 648 Q 244 645 273 624 Q 318 591 384 603 Q 391 604 401 605 L 452 611 Z","M 491 421 Q 433 414 370 405 Q 354 404 352 407 Q 351 410 358 423 Q 394 490 452 611 L 477 664 Q 510 742 539 762 Q 558 775 548 788 Q 497 842 471 841 Q 461 841 466 818 Q 473 776 424 657 L 401 605 Q 340 461 286 417 Q 264 401 276 352 Q 280 336 298 342 Q 370 366 492 379 L 538 385 Q 580 394 712 400 Q 754 401 756 414 Q 757 429 728 447 Q 704 462 638 447 Q 593 438 539 428 L 491 421 Z","M 491 255 Q 460 255 287 234 Q 220 224 117 224 Q 102 224 100 212 Q 100 199 120 183 Q 138 170 172 156 Q 184 152 203 160 Q 219 166 292 177 Q 380 196 489 205 L 538 209 Q 754 227 853 215 Q 910 215 914 217 Q 914 218 915 218 Q 924 233 911 246 Q 833 316 770 291 Q 709 282 538 260 L 491 255 Z","M 539 428 Q 540 461 544 480 Q 547 492 539 498 Q 515 519 496 528 Q 483 532 474 524 Q 468 520 476 510 Q 485 495 491 421 L 492 379 Q 493 330 492 268 Q 491 262 491 255 L 489 205 Q 480 69 474 51 Q 465 12 500 -39 Q 512 -58 520 -62 Q 532 -63 537 -50 Q 549 -17 545 13 Q 541 116 538 209 L 538 260 Q 538 323 538 385 L 539 428 Z"],"medians":[[[276,638],[346,625],[471,638],[681,676],[741,672]],[[474,831],[494,802],[501,777],[414,579],[325,415],[318,388],[364,382],[672,426],[707,427],[745,417]],[[113,210],[181,190],[372,219],[796,258],[872,243],[901,232],[911,221]],[[483,518],[514,480],[516,268],[508,32],[523,-50]]]},"马":{"strokes":["M 303 726 Q 284 725 282 719 Q 278 713 296 701 Q 333 682 357 690 Q 418 709 554 728 Q 579 731 587 726 Q 602 719 598 674 Q 582 509 570 476 Q 564 457 571 439 Q 578 423 592 425 Q 605 429 613 445 Q 629 475 648 610 Q 661 670 699 705 Q 718 724 699 741 Q 677 757 620 782 Q 605 789 533 771 Q 515 771 399 744 Q 341 731 303 726 Z","M 723 386 Q 739 386 757 377 Q 770 368 769 349 Q 770 334 744 197 Q 725 116 705 87 Q 693 62 665 64 Q 626 77 586 88 Q 567 94 564 89 Q 561 83 577 71 Q 662 -8 671 -35 Q 675 -45 685 -46 Q 703 -49 737 -15 Q 770 19 779 60 Q 839 345 861 360 Q 871 367 870 375 Q 871 384 836 409 Q 802 431 794 433 Q 781 436 755 428 Q 736 424 710 423 Q 661 422 584 409 Q 484 396 423 380 Q 389 373 384 398 Q 378 461 395 536 Q 399 578 405 581 Q 420 605 385 631 Q 352 656 334 658 Q 321 659 317 648 Q 313 638 323 629 Q 336 604 339 584 Q 342 535 332 447 Q 323 378 316 367 Q 309 351 331 332 Q 344 319 352 317 Q 364 320 380 324 Q 395 334 493 355 Q 604 379 723 386 Z","M 412 184 Q 575 205 672 196 Q 694 195 700 203 Q 707 216 695 227 Q 665 252 623 269 Q 617 272 503 247 Q 497 247 369 228 Q 177 201 128 198 Q 115 197 114 186 Q 114 174 133 161 Q 149 151 180 140 Q 190 136 207 145 Q 219 149 268 159 Q 332 175 412 184 Z"],"medians":[[[289,716],[339,709],[439,733],[570,755],[609,751],[630,735],[645,717],[623,635],[605,507],[589,443]],[[331,643],[351,626],[372,595],[354,412],[360,360],[403,356],[560,388],[719,406],[782,400],[812,370],[762,134],[746,81],[723,38],[698,18],[669,28],[569,86]],[[127,185],[188,171],[385,207],[613,234],[688,212]]]},"虫":{"strokes":["M 291 530 Q 278 536 241 540 Q 228 543 223 536 Q 216 529 227 511 Q 264 447 290 338 Q 296 305 317 284 Q 339 260 344 279 Q 347 289 347 304 L 342 341 Q 326 392 309 493 C 304 523 303 526 291 530 Z","M 721 384 Q 754 480 791 509 Q 812 530 795 551 Q 720 614 672 600 Q 597 576 530 560 L 472 550 Q 384 538 291 530 C 261 527 280 488 309 493 Q 319 494 330 497 Q 402 510 473 519 L 530 528 Q 578 538 627 545 Q 664 552 679 537 Q 689 527 687 505 Q 677 444 663 393 C 655 364 711 356 721 384 Z","M 526 327 Q 614 339 733 346 Q 745 347 747 357 Q 747 364 721 384 C 702 400 693 398 663 393 Q 591 381 527 366 L 475 358 Q 405 348 342 341 C 312 338 317 305 347 304 Q 354 303 365 304 Q 410 314 475 321 L 526 327 Z","M 521 148 Q 524 239 526 327 L 527 366 Q 528 448 530 528 L 530 560 Q 530 617 555 742 Q 559 755 533 774 Q 487 798 457 802 Q 436 806 426 795 Q 416 785 428 766 Q 465 711 467 673 Q 470 613 472 550 L 473 519 Q 474 441 475 358 L 475 321 Q 474 233 470 138 C 469 108 520 118 521 148 Z","M 680 180 Q 602 165 521 148 L 470 138 Q 370 122 263 104 Q 230 98 180 105 Q 164 106 160 94 Q 156 78 165 66 Q 190 42 228 14 Q 240 8 256 17 Q 325 53 523 102 Q 659 138 698 152 C 726 162 709 186 680 180 Z","M 698 152 Q 732 98 773 31 Q 786 6 802 -3 Q 811 -7 822 2 Q 838 14 835 66 Q 835 129 661 253 Q 652 260 647 248 Q 641 230 680 180 L 698 152 Z"],"medians":[[[233,528],[268,503],[280,478],[331,284]],[[299,526],[320,514],[506,539],[641,569],[690,570],[722,551],[738,530],[701,418],[671,398]],[[351,311],[364,324],[380,327],[659,367],[711,366],[739,357]],[[442,782],[502,734],[505,699],[497,168],[475,146]],[[176,88],[242,58],[648,156],[672,161],[693,155]],[[657,243],[782,93],[800,56],[808,15]]]}};
+
+const CH={};CHARS.forEach(d=>CH[d.c]=d);
+const LEVELS=[
+ {lv:1,name:'1단계',desc:'모양이 단순하고 그림과 거의 똑같은 글자'},
+ {lv:2,name:'2단계',desc:'그림을 조금 바꿔 그린 글자'},
+ {lv:3,name:'3단계',desc:'그림이 많이 바뀌었거나 획이 많은 글자'},
+ {lv:0,name:'전체',desc:'모든 단계의 글자'}];
+const CAPS=['사물의 모습을 그린 그림','갑골문: 약 3,000년 전 거북 껍데기와 소뼈에 새긴 글자','지금 쓰는 글자 (중국 간체자)'];
+const BRONZE={'手':'금문: 약 3,000년 전 청동기에 새긴 글자. “手”는 갑골문에서 아직 확인되지 않아 금문을 보여 줘요.'};
+
+/* ===== 부수 data (from 부수로 한자 읽기) ===== */
+const P={drop:(x,y,s=1)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0-18c8 12 13 19 13 26a13 13 0 0 1-26 0c0-7 5-14 13-26z" fill="#7CC4F2" stroke="#2F7FC1" stroke-width="3"/>`};
+const SVG={
+ fire:'<svg viewBox="0 0 120 120"><path d="M60 10C71 34 93 46 89 76c-2 22-17 33-29 33-15 0-30-11-28-33 2-18 14-25 16-41 8 10 10 18 8 28 8-8 10-28 4-53z" fill="#F08A3C"/><path d="M60 60c8 12 14 20 10 32-3 9-17 9-20 0-3-10 5-16 10-32z" fill="#FFD166"/></svg>',
+ ice:'<svg viewBox="0 0 120 120"><rect x="30" y="16" width="42" height="42" rx="9" fill="#BEE3FA" stroke="#2F7FC1" stroke-width="3" transform="rotate(-12 51 37)"/><rect x="42" y="64" width="42" height="42" rx="9" fill="#BEE3FA" stroke="#2F7FC1" stroke-width="3" transform="rotate(10 63 85)"/><path d="M38 28l10-2M50 76l10 2" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
+ metal:'<svg viewBox="0 0 120 120"><path d="M20 70l15-26h50l15 26z" fill="#C3CAD2" stroke="#5F6872" stroke-width="3" stroke-linejoin="round"/><path d="M20 70h80v16H20z" fill="#9AA3AD" stroke="#5F6872" stroke-width="3" stroke-linejoin="round"/><path d="M44 52h20" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/></svg>',
+ wood:'<svg viewBox="0 0 120 120"><rect x="54" y="60" width="12" height="46" rx="3" fill="#8B5E3C"/><path d="M60 104l-16 9M60 104l16 9" stroke="#8B5E3C" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="42" r="28" fill="#6DB35A"/><circle cx="38" cy="56" r="18" fill="#5AA048"/><circle cx="82" cy="56" r="18" fill="#5AA048"/></svg>',
+ water:`<svg viewBox="0 0 120 120">${P.drop(36,34)}${P.drop(30,66)}${P.drop(42,100)}<path d="M66 40c10 8 30 8 40 0M66 72c10 8 30 8 40 0M66 104c10 8 30 8 40 0" stroke="#7CC4F2" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`,
+ sun:'<svg viewBox="0 0 120 120"><g stroke="#F2A93B" stroke-width="6" stroke-linecap="round"><path d="M60 8v16M60 96v16M8 60h16M96 60h16M23 23l11 11M86 86l11 11M23 97l11-11M86 34l11-11"/></g><circle cx="60" cy="60" r="26" fill="#FFC94A" stroke="#E08E1B" stroke-width="3"/></svg>',
+ mouth:'<svg viewBox="0 0 120 120"><path d="M16 60c14-26 74-26 88 0-14 30-74 30-88 0z" fill="#E86A6A" stroke="#9E3434" stroke-width="3"/><path d="M24 60c14 8 58 8 72 0" stroke="#9E3434" stroke-width="4" fill="none"/><path d="M34 63h52v6H34z" fill="#fff"/></svg>',
+ speech:'<svg viewBox="0 0 120 120"><path d="M18 22h84a8 8 0 0 1 8 8v44a8 8 0 0 1-8 8H52l-20 18V82H18a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z" fill="#F3ECFD" stroke="#7E55BE" stroke-width="3"/><g fill="#7E55BE"><circle cx="40" cy="52" r="6"/><circle cx="60" cy="52" r="6"/><circle cx="80" cy="52" r="6"/></g></svg>',
+ person:'<svg viewBox="0 0 120 120"><circle cx="60" cy="26" r="14" fill="#F2B880" stroke="#9A5B2A" stroke-width="3"/><g stroke="#B0731A" stroke-width="8" stroke-linecap="round" fill="none"><path d="M60 42v38M60 52l-22 18M60 52l22 18M60 80l-16 28M60 80l16 28"/></g></svg>',
+ woman:'<svg viewBox="0 0 120 120"><circle cx="60" cy="26" r="14" fill="#F2B880" stroke="#9A5B2A" stroke-width="3"/><path d="M60 42l-30 60h60z" fill="#E86A6A" stroke="#9E3434" stroke-width="3" stroke-linejoin="round"/><path d="M48 104v10M72 104v10" stroke="#9A5B2A" stroke-width="5" stroke-linecap="round"/></svg>',
+ hand:'<svg viewBox="0 0 120 120"><g fill="#F2B880" stroke="#9A5B2A" stroke-width="3"><rect x="34" y="56" width="52" height="50" rx="16"/><rect x="36" y="20" width="11" height="44" rx="5.5"/><rect x="49" y="12" width="11" height="50" rx="5.5"/><rect x="62" y="14" width="11" height="48" rx="5.5"/><rect x="75" y="24" width="11" height="40" rx="5.5"/><rect x="14" y="58" width="30" height="12" rx="6" transform="rotate(35 29 64)"/></g></svg>',
+ foot:'<svg viewBox="0 0 120 120"><g fill="#9AA3AD" stroke="#5F6872" stroke-width="3"><path d="M44 46c14-6 32 2 32 24 0 22-6 42-20 42s-20-14-20-32c0-14 0-30 8-34z"/><circle cx="44" cy="26" r="8"/><circle cx="58" cy="20" r="7"/><circle cx="70" cy="24" r="6"/><circle cx="79" cy="32" r="5"/><circle cx="85" cy="42" r="4.5"/></g></svg>',
+ grass:'<svg viewBox="0 0 120 120"><g fill="#6DB35A" stroke="#3E7A30" stroke-width="3" stroke-linejoin="round"><path d="M30 108c-4-30 2-60 14-80 0 26 2 54 6 80z"/><path d="M50 108c2-34 12-62 30-82-8 28-12 56-14 82z"/><path d="M72 108c4-24 14-44 30-56-10 20-14 38-16 56z"/></g><path d="M18 108h84" stroke="#3E7A30" stroke-width="4" stroke-linecap="round"/></svg>',
+ heart:'<svg viewBox="0 0 120 120"><path d="M60 104C22 78 12 58 14 42c2-16 16-26 30-24 8 1 13 6 16 12 3-6 8-11 16-12 14-2 28 8 30 24 2 16-8 36-46 62z" fill="#E86A6A" stroke="#9E3434" stroke-width="3" stroke-linejoin="round"/></svg>',
+ bowl:'<svg viewBox="0 0 120 120"><path d="M30 26l58 26M38 18l52 30" stroke="#8B5E3C" stroke-width="5" stroke-linecap="round"/><path d="M26 64c0-18 68-18 68 0z" fill="#FFF8EC" stroke="#B9A98F" stroke-width="3"/><path d="M14 64h92c-2 24-20 40-46 40S16 88 14 64z" fill="#F2A93B" stroke="#B0731A" stroke-width="3" stroke-linejoin="round"/></svg>',
+ roof:'<svg viewBox="0 0 120 120"><path d="M10 56L60 16l50 40" fill="none" stroke="#7E55BE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 52v54h68V52" fill="#F3ECFD" stroke="#7E55BE" stroke-width="3"/><rect x="50" y="72" width="20" height="34" fill="#C9B4EE" stroke="#7E55BE" stroke-width="3"/></svg>'
+};
+const R={
+ '火':{m:'불',c:'red',svg:'fire',note:'불꽃이 타오르는 모양이에요. 왼쪽에 붙을 때는 폭이 좁아져요.',ch:[['灯','등불','丁'],['炒','볶다','少'],['烤','굽다','考']]},
+ '冫':{m:'얼음',c:'blue',svg:'ice',note:'얼음 두 조각이에요. 물(氵)보다 점이 하나 적어요.',ch:[['冰','얼음','水'],['冷','춥다','令'],['凉','시원하다','京']]},
+ '钅':{m:'쇠붙이',c:'grey',svg:'metal',note:'金(금)이 왼쪽에 붙을 때 간단해진 모양이에요.',ch:[['铁','쇠','失'],['钱','돈','戋'],['银','은','艮']]},
+ '木':{m:'나무',c:'green',svg:'wood',note:'뿌리와 가지가 있는 나무 한 그루예요.',ch:[['林','숲','木'],['树','나무','对'],['椅','의자','奇']]},
+ '氵':{m:'물',c:'blue',svg:'water',note:'물방울 세 개예요. 얼음(冫)은 두 개, 물(氵)은 세 개!',ch:[['河','강','可'],['海','바다','每'],['洗','씻다','先']]},
+ '讠':{m:'말',c:'violet',svg:'speech',note:'言(말씀 언)이 왼쪽에 붙을 때 간단해진 모양이에요.',ch:[['说','말하다','兑'],['语','언어','吾'],['话','이야기','舌']]},
+ '日':{m:'해',c:'gold',svg:'sun',note:'둥근 해를 네모나게 쓴 모양이에요. 날씨와 시간에 자주 나와요.',ch:[['明','밝다','月'],['早','아침','十'],['晚','저녁','免']]},
+ '口':{m:'입',c:'red',svg:'mouth',note:'벌린 입 모양이에요. 먹고 부르고 부는 글자에 들어가요.',ch:[['吃','먹다','乞'],['叫','부르다','丩'],['吹','불다','欠']]},
+ '亻':{m:'사람',c:'gold',svg:'person',note:'人(사람)이 왼쪽에 서 있는 모양이에요.',ch:[['他','그 (남자)','也'],['住','살다','主'],['休','쉬다','木']]},
+ '女':{m:'여자',c:'red',svg:'woman',note:'무릎 꿇고 앉은 여자의 모습에서 왔어요.',ch:[['妈','엄마','马'],['姐','언니, 누나','且'],['好','좋다','子']]},
+ '扌':{m:'손',c:'blue',svg:'hand',note:'手(손)가 왼쪽에 붙을 때의 모양이에요.',ch:[['打','치다','丁'],['推','밀다','隹'],['拉','당기다','立']]},
+ '足':{m:'발',c:'grey',svg:'foot',note:'왼쪽에 붙으면 아래쪽 획이 짧고 비스듬해져요.',ch:[['跑','달리다','包'],['跳','뛰어오르다','兆'],['路','길','各']]},
+ '艹':{m:'풀',c:'green',svg:'grass',note:'풀 두 포기가 돋아난 모양이에요. 글자 맨 위에 붙어요.',ch:[['花','꽃','化'],['菜','채소','采'],['药','약','约']]},
+ '忄':{m:'마음',c:'red',svg:'heart',note:'心(마음)이 왼쪽에 붙을 때 세워진 모양이에요.',ch:[['忙','바쁘다','亡'],['怕','무서워하다','白'],['快','빠르다','夬']]},
+ '饣':{m:'음식',c:'gold',svg:'bowl',note:'食(먹을 식)이 왼쪽에 붙을 때 간단해진 모양이에요.',ch:[['饭','밥','反'],['饿','배고프다','我'],['饺','만두','交']]},
+ '宀':{m:'지붕',c:'violet',svg:'roof',note:'집의 지붕 모양이에요. 글자 맨 위를 덮어요.',ch:[['家','집','豕'],['室','방','至'],['安','편안하다','女']]}
+};
+const F={
+ '青':{p:'qīng',m:'푸르다',ch:[['晴','qíng','날이 맑다','日','해'],['请','qǐng','부탁하다','讠','말'],['清','qīng','물이 맑다','氵','물']],more:['情']},
+ '方':{p:'fāng',m:'네모',ch:[['房','fáng','방','户','문'],['放','fàng','놓다','攵','손동작'],['访','fǎng','방문하다','讠','말']],more:[]},
+ '马':{p:'mǎ',m:'말 (동물)',ch:[['妈','mā','엄마','女','여자'],['吗','ma','~까? (의문)','口','입'],['骂','mà','욕하다','吅','입 두 개']],more:['码']},
+ '包':{p:'bāo',m:'싸다',ch:[['饱','bǎo','배부르다','饣','음식'],['抱','bào','안다','扌','손'],['跑','pǎo','달리다','足','발']],more:[]}
+};
+/* lessons start with the radicals that have a picture-character behind them */
+const LESSONS=[
+ {id:'l1',title:'물, 불, 나무, 해',rads:['氵','火','木','日'],fam:'青'},
+ {id:'l2',title:'사람, 여자, 손, 입',rads:['亻','女','扌','口'],fam:'马'},
+ {id:'l3',title:'마음, 얼음, 쇠, 말',rads:['忄','冫','钅','讠'],fam:'方'},
+ {id:'l4',title:'발, 풀, 음식, 지붕',rads:['足','艹','饣','宀'],fam:'包'}
+];
+/* radical ← the picture-character it comes from */
+const PICOF={'氵':'水','火':'火','木':'木','日':'日','亻':'人','女':'女','扌':'手','口':'口','忄':'心'};
+const RADOF={};Object.entries(PICOF).forEach(([g,p])=>RADOF[p]=g);
+const C={};Object.entries(R).forEach(([g,r])=>r.ch.forEach(([h,m,p])=>C[h]={m,r:g,p}));
+const RAD_MEANS=Object.values(R).map(r=>r.m);
+const ALL_PY=[].concat(...Object.values(F).map(f=>f.ch.map(c=>c[1])));
+const DISTRACT=['새','문','사과','셔츠','구름','별','침대','키가 크다','책','고양이','눈','모자','우산','시계','개','작다','노래하다'];
+
+/* ===== helpers ===== */
+const $=s=>document.querySelector(s);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=(arr,n,ex=[])=>shuffle(arr.filter(x=>!ex.includes(x))).slice(0,n);
+const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
+const col=g=>`var(--${R[g].c})`;
+const rad=g=>`<span class="hz" style="color:${col(g)}">${g}</span>`;
+const chars=g=>R[g].ch.map(c=>c[0]);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const picSVG=d=>{let st='';
+ if(d.col)st+=`--l:${d.col[0]};--lf:${d.col[1]};--dk:${d.col[2]};--dkf:${d.col[3]};`;
+ if(d.acc)st+=`--l2:${d.acc[0]};--lf2:${d.acc[1]};--dk2:${d.acc[2]};--dkf2:${d.acc[3]};`;
+ return `<svg viewBox="0 0 100 100" class="pic" style="${st}" aria-hidden="true">${d.svg}</svg>`};
+const orc=c=>`<svg viewBox="0 0 100 100" class="orc" aria-hidden="true">${ORACLE[c]}</svg>`;
+const levelList=(lv=S.lv)=>CHARS.filter(d=>lv===0||d.lv===lv);
+const lessonOf=g=>LESSONS.findIndex(l=>l.rads.includes(g))+1;
+
+/* ===== storage (one key; imports old 画中字 progress once) ===== */
+const KEY='hanzi-trip:v1';
+let S={best:{},m:{},lv:1,bestLv:{}};
+try{const v=localStorage.getItem(KEY);
+ if(v)S=Object.assign(S,JSON.parse(v));
+ else{const o=JSON.parse(localStorage.getItem('huazhongzi')||'null');
+  if(o){S.m=o.m||{};if([0,1,2,3].includes(o.lv))S.lv=o.lv}}}catch(e){}
+if(![0,1,2,3].includes(S.lv))S.lv=1;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+save();
+const learned=c=>(S.m[c]||0)>=2;
+function saveBest(id,acc){S.best[id]=Math.max(S.best[id]||0,acc);save()}
+
+/* ===== sound ===== */
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>{t.hidden=true},3800)}
+const canSpeak='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+let zhVoice=null,voicesLoaded=false;
+function pickVoice(){if(!canSpeak)return;const vs=speechSynthesis.getVoices();if(vs.length)voicesLoaded=true;
+ zhVoice=vs.find(v=>/^zh[-_]CN/i.test(v.lang))||vs.find(v=>/^cmn/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang))||null}
+if(canSpeak){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function clearPlaying(){document.querySelectorAll('.playing').forEach(b=>b.classList.remove('playing'))}
+function speakTTS(text,btn){
+ if(!canSpeak){toast('이 브라우저는 음성 재생을 지원하지 않아요. 다른 브라우저로 열어 주세요.');return}
+ pickVoice();
+ if(voicesLoaded&&!zhVoice){toast('이 기기에 중국어 음성이 없어요. 기기 설정에서 중국어(중국 본토) 음성을 추가해 주세요.');return}
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';u.rate=.75;if(zhVoice)u.voice=zhVoice;
+  clearPlaying();if(btn){btn.classList.add('playing');const off=()=>btn.classList.remove('playing');u.onend=off;u.onerror=off;setTimeout(off,4000)}
+  speechSynthesis.speak(u)}catch(e){toast('발음을 재생하지 못했어요. 한 번 더 눌러 주세요.')}}
+const AUDIO_BASE='https://cdn.jsdelivr.net/gh/davinfifield/mp3-chinese-pinyin-sound@aa25ecce7b7fb02757b2c2b8e3c01aa975812edc/mp3/';
+const SYL={'日':'ri4','月':'yue4','山':'shan1','水':'shui3','火':'huo3','木':'mu4','人':'ren2','大':'da4','口':'kou3','目':'mu4','雨':'yu3','田':'tian2','门':'men2','鱼':'yu2','鸟':'niao3','竹':'zhu2','子':'zi3','羊':'yang2','川':'chuan1','土':'tu3','云':'yun2','牛':'niu2','手':'shou3','心':'xin1','耳':'er3','禾':'he2','女':'nuu3','车':'che1','马':'ma3','虫':'chong2',
+ '青':'qing1','晴':'qing2','请':'qing3','清':'qing1','方':'fang1','房':'fang2','放':'fang4','访':'fang3','妈':'ma1','骂':'ma4','包':'bao1','饱':'bao3','抱':'bao4','跑':'pao3'};
+const player=new Audio();player.preload='auto';
+function playChar(c,btn){const s=SYL[c];if(!s){speakTTS(c,btn);return}
+ try{speechSynthesis.cancel()}catch(e){}
+ clearPlaying();let done=false;const off=()=>{if(btn)btn.classList.remove('playing')};
+ const fail=()=>{if(done)return;done=true;off();speakTTS(c,btn)};
+ if(btn)btn.classList.add('playing');
+ player.pause();player.onended=()=>{done=true;off()};player.onerror=fail;player.src=AUDIO_BASE+s+'.mp3';
+ const p=player.play();if(p&&p.catch)p.catch(fail)}
+function hush(){try{speechSynthesis.cancel()}catch(e){}try{player.pause()}catch(e){}}
+
+let ac;
+function sfx(ok){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const t=ac.currentTime;
+ (ok?[660,880]:[220,180]).forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=ok?'triangle':'sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.09);g.gain.exponentialRampToValueAtTime(.18,t+i*.09+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.09+.22);o.connect(g).connect(ac.destination);o.start(t+i*.09);o.stop(t+i*.09+.25)})}catch(e){}}
+
+/* ===== picture → oracle bone → character morph ===== */
+let curMorph=null;
+function stopMorph(){if(curMorph){curMorph.stop();curMorph=null}}
+function morphHTML(d){return `<div class="tzg mcard" title="눌러서 바꾸기"><div class="layer m-pic">${picSVG(d)}</div><div class="layer m-orc">${orc(d.c)}</div><div class="layer m-chr hz">${d.c}</div></div>
+ <p class="cap" aria-live="polite"></p>
+ <div class="mctl"><button class="play" aria-label="바꾸기">▶</button><input type="range" class="slider" min="0" max="100" value="0" aria-label="그림에서 갑골문을 거쳐 지금 글자로"></div>
+ <div class="steps" role="group" aria-label="단계"><button data-t="0">그림</button><button data-t="0.5">${BRONZE[d.c]?'금문':'갑골문'}</button><button data-t="1">지금 글자</button></div>`}
+function Morph(root,d){
+ const q=s=>root.querySelector(s);
+ const pl=q('.m-pic'),ol=q('.m-orc'),cl=q('.m-chr'),sl=q('.slider'),cap=q('.cap'),stp=q('.steps'),pb=q('.play');
+ let tok=0,raf=0,last=-1;
+ function set(t){const a=Math.max(0,1-2*t),b=t<=.5?2*t:2-2*t,c=Math.max(0,2*t-1);
+  pl.style.opacity=a;pl.style.transform=`scale(${1-(1-a)*.06})`;ol.style.opacity=b;cl.style.opacity=c;
+  sl.value=Math.round(t*100);sl.style.setProperty('--p',t*100+'%');
+  pb.textContent=t>=.99?'↺':'▶';pb.setAttribute('aria-label',t>=.99?'되돌리기':'바꾸기');
+  const st=t<.25?0:t<.75?1:2;
+  if(st!==last){last=st;[...stp.children].forEach((x,n)=>x.setAttribute('aria-pressed',n===st));cap.textContent=st===1&&BRONZE[d.c]?BRONZE[d.c]:CAPS[st]}}
+ function stop(){tok++;cancelAnimationFrame(raf)}
+ function tween(from,to,dur,my){return new Promise(res=>{
+  if(reduced||from===to){set(to);return res()}
+  const s0=performance.now();
+  const f=now=>{if(my!==tok)return;const p=Math.min(1,(now-s0)/dur),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;set(from+(to-from)*e);if(p<1)raf=requestAnimationFrame(f);else res()};
+  raf=requestAnimationFrame(f)})}
+ const wait=ms=>new Promise(r=>setTimeout(r,reduced?0:ms));
+ async function play(){stop();const my=tok;let t=sl.value/100;
+  if(t>=.99){await tween(t,0,900,my);return}
+  if(t<.5){await tween(t,.5,800,my);if(my!==tok)return;await wait(900);if(my!==tok)return;t=.5}
+  await tween(t,1,800,my)}
+ sl.addEventListener('input',()=>{stop();set(sl.value/100)});
+ stp.onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();tween(sl.value/100,+b.dataset.t,700,tok)};
+ pb.onclick=play;q('.mcard').onclick=play;
+ set(0);
+ return {play,stop};
+}
+
+/* ===== lesson engine ===== */
+function introSteps(g){return PICOF[g]?[{t:'pic',c:PICOF[g]},{t:'form',r:g},{t:'rad',r:g}]:[{t:'intro',r:g},{t:'rad',r:g}]}
+function buildLesson(L){
+ const st=[];const [a,b,c,d]=L.rads;
+ for(const [x,y] of [[a,b],[c,d]]){
+  const X=chars(x),Y=chars(y);
+  st.push(...introSteps(x),...introSteps(y),
+   {t:'select',r:x,pool:[...X,...Y]},{t:'char',c:X[0]},{t:'char',c:Y[0]},
+   {t:'select',r:y,pool:[...Y,...X]},{t:'char',c:X[1]},{t:'char',c:Y[1]},
+   {t:'match',pairs:[[x,R[x].m],[y,R[y].m],[X[2],C[X[2]].m],[Y[2],C[Y[2]].m]]});
+ }
+ const pics=L.rads.filter(g=>PICOF[g]).map(g=>PICOF[g]);
+ pick(pics,2).forEach(c=>st.push({t:'picq',c,pool:pics}));
+ st.push({t:'match',pairs:L.rads.map(g=>{const h=pick(chars(g),1)[0];return [h,C[h].m]})});
+ if(CH[L.fam])st.push({t:'pic',c:L.fam,sound:true});
+ st.push({t:'sound',f:L.fam},...F[L.fam].ch.map((_,i)=>({t:'pinyin',f:L.fam,i})));
+ return st;
+}
+function buildReview(){
+ const done=LESSONS.filter(l=>S.best[l.id]!=null);
+ const rads=[].concat(...(done.length?done:[LESSONS[0]]).map(l=>l.rads));
+ const pool=shuffle([].concat(...rads.map(chars)));
+ const st=pool.slice(0,10).map(c=>({t:'char',c}));
+ const rest=pool.slice(10).length>=8?pool.slice(10):pool;
+ st.splice(5,0,{t:'match',pairs:rest.slice(0,4).map(h=>[h,C[h].m])});
+ const pics=rads.filter(g=>PICOF[g]).map(g=>PICOF[g]);
+ pick(pics,2).forEach((c,i)=>st.splice(2+i*6,0,{t:'picq',c,pool:pics}));
+ st.push({t:'match',pairs:shuffle(rads).slice(0,4).map(g=>[g,R[g].m])});
+ return st;
+}
+function buildPicQuiz(){const L=levelList();return shuffle(L).slice(0,10).map(d=>({t:'picq',c:d.c,pool:L.map(x=>x.c)}))}
+
+let queue,idx,stats,combo,locked,cur,missed,mode='home';
+
+function showCombo(anim){const s=$('#seal');if(combo>=2){s.innerHTML=`<span><b>${combo}</b><small>연속</small></span>`;s.classList.add('on');if(anim){s.classList.remove('thump');void s.offsetWidth;s.classList.add('thump')}}else{s.classList.remove('on')}}
+function bump(){combo++;stats.max=Math.max(stats.max,combo);showCombo(true);if(combo%5===0){const st=el('div','stamp',`<span><b>${combo}</b><small>연속 정답</small></span>`);document.body.appendChild(st);setTimeout(()=>st.remove(),1200)}}
+function breakCombo(){combo=0;showCombo()}
+
+const PRAISE=['좋아요!','정확해요!','잘했어요!','바로 그거예요!'];
+function foot(kind,msg,sub,label){const f=$('#foot');f.className='foot '+(kind||'');
+ f.innerHTML=(msg?`<div class="fb"><strong>${msg}</strong>${sub?`<span>${sub}</span>`:''}</div>`:'')+`<button class="btn ${kind==='bad'?'btn-bad':''}" id="next">${label||'계속'}</button>`;
+ $('#next').onclick=next;$('#next').focus({preventScroll:true})}
+function footWait(hint){const f=$('#foot');f.className='foot';f.innerHTML=`<button class="btn" disabled>${hint||'답을 고르세요'}</button>`}
+function footClear(){const f=$('#foot');f.className='foot';f.innerHTML=''}
+function result(ok,s,sub,answer){locked=true;
+ if(ok){stats.ok++;bump();sfx(true);foot('ok',PRAISE[Math.floor(Math.random()*PRAISE.length)],sub)}
+ else{stats.bad++;breakCombo();sfx(false);foot('bad','정답: '+answer,sub);if(!s.retry)queue.push({...s,retry:true})}}
+function mc(box,opts,correct,cb){const wrap=el('div','opts');
+ opts.forEach(o=>{const b=el('button','opt');b.textContent=o;b.dataset.v=o;
+  b.onclick=()=>{if(locked)return;const ok=o===correct;b.classList.add(ok?'is-ok':'is-bad');
+   if(!ok)[...wrap.children].find(x=>x.dataset.v===correct).classList.add('is-ok');
+   [...wrap.children].forEach(x=>x.disabled=true);cb(ok)};wrap.appendChild(b)});
+ box.appendChild(wrap)}
+
+const VIEW={
+ pic(s,m){const d=CH[s.c];
+  m.innerHTML=`<h2 class="q">${s.sound?`소리 부분 ${d.c}도 원래 그림이었어요`:'그림이 글자가 돼요'}</h2>
+  <div class="morph">${morphHTML(d)}</div>
+  <div class="who"><span class="hz">${d.c}</span><span><b>${d.py}</b><small>${d.ko}</small></span><button class="listen" id="ls">🔊 발음</button></div>
+  <p class="note center">${d.tip}</p>`;
+  const mo=Morph(m.querySelector('.morph'),d);curMorph=mo;
+  $('#ls').onclick=e=>playChar(d.c,e.currentTarget);
+  setTimeout(()=>{if(curMorph===mo)mo.play()},500);
+  foot()},
+ form(s,m){const g=s.r,p=PICOF[g],r=R[g],[h,mean,rest]=r.ch[0],same=p===g;
+  m.innerHTML=`<h2 class="q">${same?`${p}는 모양 그대로 부수가 돼요`:`${p}가 부수가 되면 ${rad(g)} 모양이 돼요`}</h2>
+  <div class="evo">
+   <div class="ep"><div class="tzg"><div class="layer" style="opacity:.2">${picSVG(CH[p])}</div><div class="layer m-chr hz">${p}</div></div><small>글자</small></div><i aria-hidden="true">→</i>
+   <div class="ep"><div class="tzg"><div class="layer m-chr hz" style="color:${col(g)}${same?';transform:scaleX(.6)':''}">${g}</div></div><small>부수 · ${r.m}</small></div><i aria-hidden="true">→</i>
+   <div class="ep"><div class="tzg"><div class="layer m-chr hz">${h}</div></div><small>${mean}</small></div>
+  </div>
+  <p class="decomp center">${rad(g)} + <span class="hz">${rest}</span> = <span class="hz">${h}</span></p>
+  <p class="note center">${same&&!/좁/.test(r.note)?'다른 글자 왼쪽에 들어가면 자리가 좁아서 홀쭉하게 써요. ':''}${r.note}</p>`;
+  foot()},
+ intro(s,m){const r=R[s.r];
+  m.innerHTML=`<h2 class="q">새 부수를 배워요</h2>
+  <div class="rad-card reveal" style="--rc:${col(s.r)}"><div class="rpic">${SVG[r.svg]}</div><div class="glyph hz">${s.r}</div></div>
+  <p class="rad-name">${r.m}</p><p class="note center">${r.note}</p>`;foot()},
+ rad(s,m){const r=R[s.r];
+  m.innerHTML=`<h2 class="q">이 부수는 무슨 뜻일까요?</h2><div class="rad-card" style="--rc:${col(s.r)}"><div class="glyph hz">${s.r}</div></div>`;
+  footWait();mc(m,shuffle([r.m,...pick(RAD_MEANS,2,[r.m])]),r.m,ok=>result(ok,s,`${rad(s.r)} = ${r.m}`,r.m))},
+ picq(s,m){const d=CH[s.c];
+  m.innerHTML=`<h2 class="q">이 그림은 어떤 글자가 되었을까요?</h2><div class="tzg qpic" id="qp"><div class="layer">${picSVG(d)}</div></div>`;
+  let ds=pick(s.pool||[],3,[d.c]);
+  if(ds.length<3)ds=ds.concat(pick(CHARS.map(x=>x.c),3-ds.length,[d.c,...ds]));
+  const g=el('div','grid');
+  shuffle([d.c,...ds]).forEach(c=>{const b=el('button','cell hz',c);b.dataset.v=c;b.setAttribute('aria-label',c);
+   b.onclick=()=>{if(locked)return;const ok=c===d.c;
+    [...g.children].forEach(x=>{x.disabled=true;if(x.dataset.v===d.c)x.classList.add('is-ok')});
+    if(!ok)b.classList.add('is-bad');
+    if(ok){S.m[d.c]=(S.m[d.c]||0)+1;save()}else missed.add(d.c);
+    $('#qp').innerHTML=`<div class="layer" style="opacity:.35">${picSVG(d)}</div><div class="layer m-chr hz" style="opacity:.8">${d.c}</div>`;
+    m.appendChild(el('p','note center',d.tip));playChar(d.c);
+    result(ok,s,`<span class="hz">${d.c}</span> ${d.py} · ${d.ko}`,`<span class="hz">${d.c}</span>`)};
+   g.appendChild(b)});
+  m.appendChild(g);footWait()},
+ select(s,m){const r=R[s.r];const target=chars(s.r);
+  m.innerHTML=`<h2 class="q">“${r.m}” 부수 ${rad(s.r)}가 들어간 한자를 3개 고르세요</h2>`;
+  const g=el('div','grid');let sel=[];
+  shuffle(s.pool).forEach(c=>{const b=el('button','cell hz',c);
+   b.onclick=()=>{if(locked)return;
+    if(sel.includes(c)){sel=sel.filter(x=>x!==c);b.classList.remove('sel')}else{sel.push(c);b.classList.add('sel')}
+    if(sel.length===3){locked=true;
+     [...g.children].forEach(x=>{const ch=x.textContent,inT=target.includes(ch),isS=sel.includes(ch);x.classList.remove('sel');x.disabled=true;
+      if(isS)x.classList.add(inT?'is-ok':'is-bad');else if(inT)x.classList.add('is-miss')});
+     result(sel.every(x=>target.includes(x)),s,`<span class="hz">${target.join(' ')}</span> 모두 ${rad(s.r)}가 들어 있어요`,`<span class="hz">${target.join(' ')}</span>`)}};
+   g.appendChild(b)});
+  m.appendChild(g);footWait('3개를 고르세요')},
+ char(s,m){const c=C[s.c],r=R[c.r];
+  m.innerHTML=`<h2 class="q">알맞은 뜻을 고르세요</h2><div class="char-card"><span class="hz">${s.c}</span><div class="decomp" id="dec"></div></div>`;
+  footWait();
+  mc(m,shuffle([c.m,...pick(DISTRACT,2)]),c.m,ok=>{
+   $('#dec').innerHTML=`${rad(c.r)} + <span class="hz">${c.p}</span>`;
+   result(ok,s,`${r.m} 부수 ${rad(c.r)}가 들어 있어서 “${c.m}”이에요`,c.m)})},
+ match(s,m){
+  m.innerHTML=`<h2 class="q">뜻이 같은 것끼리 짝지으세요</h2>`;
+  const box=el('div','match'),L=el('div','col'),Rr=el('div','col');box.append(L,Rr);m.appendChild(box);
+  let sel=null,done=0,miss=0;
+  const tap=(b,side,val)=>{if(locked||b.classList.contains('done'))return;
+   if(!sel||sel.side===side){if(sel)sel.b.classList.remove('sel');if(sel&&sel.b===b){sel=null;return}sel={b,side,val};b.classList.add('sel');return}
+   const l=side==='L'?val:sel.val,r=side==='R'?val:sel.val;const other=sel.b;sel=null;other.classList.remove('sel');
+   if(s.pairs.some(p=>p[0]===l&&p[1]===r)){[b,other].forEach(x=>{x.classList.add('done');x.disabled=true});stats.ok++;bump();sfx(true);done++;
+    if(done===s.pairs.length){locked=true;foot('ok',miss?'다 맞췄어요!':'완벽해요!')}}
+   else{miss++;stats.bad++;breakCombo();sfx(false);[b,other].forEach(x=>{x.classList.add('is-bad','shake');setTimeout(()=>x.classList.remove('is-bad','shake'),450)})}};
+  shuffle(s.pairs).forEach(p=>{const b=el('button','mbtn hz',p[0]);if(R[p[0]])b.style.color=col(p[0]);b.onclick=()=>tap(b,'L',p[0]);L.appendChild(b)});
+  shuffle(s.pairs).forEach(p=>{const b=el('button','mbtn',p[1]);b.onclick=()=>tap(b,'R',p[1]);Rr.appendChild(b)});
+  footWait('모두 짝지으세요')},
+ sound(s,m){const f=F[s.f];
+  m.innerHTML=`<h2 class="q">소리를 알려주는 부분도 있어요</h2>
+  <div class="char-card"><span class="hz" style="color:var(--sound)">${s.f}</span><div class="pron">${f.p}</div><button class="listen" id="ls">🔊 들어보기</button></div>
+  <p>지금까지 배운 부수는 <strong>뜻</strong>을 알려줬어요. 많은 한자에는 <strong>소리</strong>를 알려주는 부분도 함께 들어 있어요.</p>
+  <p class="note">아래 글자들은 모두 ${s.f}가 들어 있어서 비슷하게 읽혀요. 성조나 첫소리는 조금씩 달라질 수 있어요.</p>
+  <div class="family hz">${[...f.ch.map(c=>c[0]),...f.more].map(c=>`<span>${c}</span>`).join('')}</div>`;
+  $('#ls').onclick=e=>playChar(s.f,e.currentTarget);foot()},
+ pinyin(s,m){const f=F[s.f],[h,p,mean,r,rm]=f.ch[s.i];
+  const fam=[f.p,...f.ch.map(c=>c[1])].filter(x=>x!==p);
+  const opts=shuffle([p,pick(fam,1)[0],pick(ALL_PY,1,[p,...fam])[0]]);
+  m.innerHTML=`<h2 class="q"><span class="hz" style="color:var(--sound)">${s.f}</span> 소리가 들어 있어요. 어떻게 읽을까요?</h2>
+  <div class="char-card"><span class="hz">${h}</span><div class="decomp" id="dec"></div></div>`;
+  footWait();
+  mc(m,opts,p,ok=>{
+   $('#dec').innerHTML=`<span class="hz">${r}</span> + <span class="hz" style="color:var(--sound)">${s.f}</span> <button class="listen" id="ls">🔊 ${p}</button>`;
+   $('#ls').onclick=e=>playChar(h,e.currentTarget);playChar(h);
+   result(ok,s,`${rm}(<span class="hz">${r}</span>)의 뜻 + ${s.f}의 소리 = ${p}, “${mean}”`,p)})}
+};
+
+function setHead(title){const h=$('#hdr');h.style.visibility='visible';
+ $('#barWrap').hidden=!!title;$('#htitle').hidden=!title;$('#htitle').textContent=title||'';if(title){combo=0;showCombo()}}
+function enter(m){m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter')}
+function setProgress(){$('#prog').style.width=(idx/queue.length*100)+'%'}
+function render(){stopMorph();locked=false;setProgress();const m=$('#main');m.innerHTML='';m.scrollTop=0;
+ const s=queue[idx];VIEW[s.t](s,m);enter(m)}
+function next(){idx++;if(idx>=queue.length)finish();else render()}
+
+function start(id){cur=id;mode='lesson';const L=LESSONS.find(l=>l.id===id);
+ queue=(L?buildLesson(L):id==='pq'?buildPicQuiz():buildReview()).map(s=>({...s}));
+ idx=0;stats={ok:0,bad:0,max:0,t0:Date.now()};missed=new Set();combo=0;showCombo();setHead();render()}
+function finish(){stopMorph();mode='done';$('#prog').style.width='100%';
+ const sec=Math.round((Date.now()-stats.t0)/1000),acc=Math.round(stats.ok/Math.max(1,stats.ok+stats.bad)*100);
+ if(cur==='pq'){S.bestLv[S.lv]=Math.max(S.bestLv[S.lv]||0,acc);save()}else saveBest(cur,acc);
+ const L=LESSONS.find(l=>l.id===cur);
+ const rows=L?L.rads.map(g=>`<div>${PICOF[g]&&PICOF[g]!==g?`<span class="from hz">${PICOF[g]}→</span>`:''}<span class="r hz" style="color:${col(g)}">${g}</span><span class="cs hz">${chars(g).join('')}</span><span class="m">${R[g].m}</span></div>`).join('')
+  +`<div><span class="r hz" style="color:var(--sound)">${L.fam}</span><span class="cs hz">${F[L.fam].ch.map(c=>c[0]).join('')}</span><span class="m">${F[L.fam].p} 소리</span></div>`:'';
+ const miss=[...missed];
+ const missHTML=miss.length?`<p class="center note">다시 볼 그림 글자</p><div class="missed">${miss.map(c=>`<button class="hz" data-c="${c}" aria-label="${c} 다시 보기">${c}</button>`).join('')}</div>`:'';
+ const ni=L?LESSONS.indexOf(L)+1:-1,nx=ni>0&&ni<LESSONS.length?LESSONS[ni]:null;
+ const m=$('#main');
+ m.innerHTML=`<div class="done-seal hz">完</div><div class="stats"><div><b>${acc}%</b><small>정확도</small></div><div><b>${stats.max}</b><small>최대 연속</small></div><div><b>${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</b><small>걸린 시간</small></div></div><div class="review">${rows}</div>${missHTML}`;
+ m.querySelectorAll('.missed button').forEach(b=>b.onclick=()=>openDex(b.dataset.c));
+ enter(m);
+ const pics=L?[...L.rads.filter(g=>PICOF[g]).map(g=>PICOF[g]),...(CH[L.fam]?[L.fam]:[])]:[];
+ const f=$('#foot');f.className='foot';
+ const main=cur==='pq'?['again','그림 퀴즈 다시 하기']:nx?['again',`${ni+1}과 시작하기`]:['again','목록으로'];
+ f.innerHTML=`<div class="fbtns"><button class="btn" id="${main[0]}">${main[1]}</button>${pics.length?`<button class="btn2" id="wr">✍️ 이 과의 그림 글자 써 보기</button>`:cur==='pq'?`<button class="btn2" id="hm">목록으로</button>`:''}</div>`;
+ $('#again').onclick=()=>cur==='pq'?start('pq'):nx?start(nx.id):home();
+ if($('#wr'))$('#wr').onclick=()=>openWrite(pics.map(c=>CH[c]),0,'home');
+ if($('#hm'))$('#hm').onclick=home;
+ $('#again').focus()}
+
+/* ===== home ===== */
+function home(){mode='home';stopMorph();hush();$('#hdr').style.visibility='hidden';
+ const card=(id,glyphs,title,sub,best)=>`<button class="lesson" data-id="${id}"><span class="gl">${glyphs}</span><span class="tx"><b>${title}</b><small>${sub}</small></span>${best!=null?`<span class="best">✓ ${best}%</span>`:''}</button>`;
+ const nLearned=CHARS.filter(d=>learned(d.c)).length;
+ const lvName=LEVELS.find(L=>L.lv===S.lv).name;
+ const m=$('#main');
+ m.innerHTML=`<div class="hero"><h1>그림에서 한자로</h1><p>그림이 글자가 되고, 글자가 부수가 되고, 부수가 모여 새 글자가 돼요.</p>
+  <div class="trail" aria-hidden="true"><span class="tp">${picSVG(CH['水'])}</span><i>→</i><span class="hz">水</span><i>→</i>${rad('氵')}<i>→</i><span class="hz">河</span></div></div>
+ <h3 class="sec">코스</h3>
+ <div class="lessons">${LESSONS.map((l,i)=>{const n=l.rads.filter(g=>PICOF[g]).length+(CH[l.fam]?1:0);
+   return card(l.id,l.rads.map(rad).join(''),`${i+1}과 ${l.title}`,`${n?`그림 글자 ${n}개 · `:''}한자 12개 · 소리 힌트 ${l.fam}`,S.best[l.id])}).join('')}
+ ${card('rv','<span class="hz" style="color:var(--sound)">復</span>','섞어서 복습','끝낸 과의 한자와 그림을 섞어서 다시 풀어요',S.best.rv)}</div>
+ <h3 class="sec">그림 글자 ${CHARS.length}개</h3>
+ <div class="lessons">
+ ${card('dex','<span class="hz">日</span><span class="hz">山</span><span class="hz">鱼</span>','그림 글자 도감',`${nLearned} / ${CHARS.length} 익힘 · 그림과 갑골문, 획순 쓰기`)}
+ ${card('pq','<span class="hz" style="color:var(--seal)">画</span>','그림 퀴즈',`${lvName} · 그림을 보고 글자 고르기 10문제`,S.bestLv[S.lv])}
+ </div>`;
+ m.querySelectorAll('.lesson').forEach(x=>x.onclick=()=>x.dataset.id==='dex'?openDex():start(x.dataset.id));
+ enter(m);footClear()}
+
+/* ===== 도감 (browse the 30 picture-characters) ===== */
+let dexIdx=0;
+function levelsHTML(){return `<div class="lvls" role="group" aria-label="단계">${LEVELS.map(L=>{const ids=levelList(L.lv);const n=ids.filter(d=>learned(d.c)).length;
+ return `<button data-lv="${L.lv}" aria-pressed="${L.lv===S.lv}">${L.name}<small>${n} / ${ids.length} 익힘</small></button>`}).join('')}</div>
+ <p class="lvd">${LEVELS.find(L=>L.lv===S.lv).desc}</p>`}
+function gridHTML(list,curC){return `<div class="cgrid">${list.map(d=>`<button class="hz" data-c="${d.c}" aria-label="${d.c} ${d.py}${learned(d.c)?', 익힌 글자':''}" ${d.c===curC?'aria-current="true"':''}>${d.c}${learned(d.c)?'<span class="done"></span>':''}</button>`).join('')}</div>`}
+function openDex(c){if(c&&!levelList().some(d=>d.c===c)){S.lv=0;save()}
+ const L=levelList();dexIdx=c?Math.max(0,L.findIndex(d=>d.c===c)):Math.min(dexIdx,L.length-1);renderDex()}
+function renderDex(){mode='dex';stopMorph();hush();setHead('그림 글자 도감');
+ const L=levelList(),d=L[dexIdx],g=RADOF[d.c];
+ const m=$('#main');m.scrollTop=0;
+ m.innerHTML=`${levelsHTML()}
+ <div class="dex-top"><span class="hz">${d.c}</span><span><b>${d.py}</b><small>${d.ko}</small></span><button class="listen" id="ls">🔊 발음</button></div>
+ <div class="morph">${morphHTML(d)}</div>
+ <p class="tip">${d.tip}</p>
+ <p class="word">단어 <span class="hz">${d.word}</span> ${d.wpy} · ${d.wko} <button class="listen" id="lw" aria-label="단어 발음 듣기">🔊</button></p>
+ ${g?`<div class="radlink"><span>부수가 되면</span>${rad(g)}<span>→</span><span class="hz">${chars(g).join(' ')}</span><small>${lessonOf(g)}과에서 배워요</small></div>`:''}
+ ${d.c in F?`<div class="radlink"><span>소리 부분이 되면</span><span class="hz" style="color:var(--sound)">${d.c}</span><span>→</span><span class="hz">${F[d.c].ch.map(x=>x[0]).join(' ')}</span><small>${LESSONS.findIndex(l=>l.fam===d.c)+1}과에서 배워요</small></div>`:''}
+ <div class="dnav"><button class="nbtn" data-step="-1">‹ 이전</button><span>${dexIdx+1} / ${L.length}</span><button class="nbtn" data-step="1">다음 ›</button></div>
+ ${gridHTML(L,d.c)}
+ <p class="legend"><i></i>빨간 표시: 퀴즈에서 두 번 맞힌 글자</p>`;
+ curMorph=Morph(m.querySelector('.morph'),d);
+ $('#ls').onclick=e=>playChar(d.c,e.currentTarget);
+ $('#lw').onclick=e=>speakTTS(d.word,e.currentTarget);
+ m.querySelector('.lvls').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.lv=+b.dataset.lv;save();dexIdx=0;renderDex()};
+ m.querySelectorAll('.nbtn').forEach(b=>b.onclick=()=>dexMove(+b.dataset.step));
+ m.querySelector('.cgrid').onclick=e=>{const b=e.target.closest('button');if(!b)return;dexIdx=L.findIndex(x=>x.c===b.dataset.c);renderDex()};
+ const f=$('#foot');f.className='foot';f.innerHTML=`<button class="btn" id="wr">✍️ ${d.c} 써 보기</button>`;
+ $('#wr').onclick=()=>openWrite(L,dexIdx,'dex')}
+function dexMove(step){const L=levelList();dexIdx=(dexIdx+step+L.length)%L.length;renderDex()}
+
+/* ===== 쓰기 (stroke order with hanzi-writer) ===== */
+let wList=[],wIdx=0,wMode='demo',wBack='home',writer=null;
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function openWrite(list,i,back){wList=list;wIdx=i||0;wBack=back;wMode='demo';renderWrite()}
+function renderWrite(){mode='write';stopMorph();hush();setHead('획순 쓰기');
+ const d=wList[wIdx];const m=$('#main');m.scrollTop=0;
+ m.innerHTML=`<div class="dex-top"><span class="hz">${d.c}</span><span><b>${d.py}</b><small>${d.ko}</small></span><button class="listen" id="ls">🔊 발음</button></div>
+ <div class="tzg wcard"><div class="write-box" id="wbox"></div></div>
+ <p class="w-msg" id="wmsg" aria-live="polite"></p>
+ <div class="wmodes" role="group" aria-label="쓰기 방법"><button data-w="demo">획순 보기</button><button data-w="trace">따라 쓰기</button><button data-w="free">혼자 쓰기</button></div>
+ ${wList.length>1?`<div class="dnav"><button class="nbtn" data-step="-1">‹ 이전</button><span>${wIdx+1} / ${wList.length}</span><button class="nbtn" data-step="1">다음 ›</button></div>${gridHTML(wList,d.c)}`:''}`;
+ $('#ls').onclick=e=>playChar(d.c,e.currentTarget);
+ m.querySelector('.wmodes').onclick=e=>{const b=e.target.closest('button');if(!b)return;wMode=b.dataset.w;startWrite()};
+ m.querySelectorAll('.nbtn').forEach(b=>b.onclick=()=>writeMove(+b.dataset.step));
+ const g=m.querySelector('.cgrid');if(g)g.onclick=e=>{const b=e.target.closest('button');if(!b)return;wIdx=wList.findIndex(x=>x.c===b.dataset.c);wMode='demo';renderWrite()};
+ footClear();enter(m);startWrite()}
+function writeMove(step){wIdx=(wIdx+step+wList.length)%wList.length;wMode='demo';renderWrite()}
+function startWrite(){const d=wList[wIdx],msg=$('#wmsg'),box=$('#wbox');if(!box)return;
+ document.querySelectorAll('.wmodes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===wMode));
+ msg.className='w-msg';box.innerHTML='';writer=null;
+ if(!window.HanziWriter||!STROKES[d.c]){msg.textContent=STROKES[d.c]?'쓰기 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.':'이 글자의 획순 자료가 없어요.';return}
+ const total=STROKES[d.c].strokes.length;
+ const size=Math.max(200,Math.floor(box.getBoundingClientRect().width));
+ writer=HanziWriter.create(box,d.c,{width:size,height:size,padding:Math.round(size*.06),
+  showCharacter:false,showOutline:wMode!=='free',
+  strokeColor:cssVar('--ink'),outlineColor:cssVar('--outline'),highlightColor:cssVar('--seal'),drawingColor:cssVar('--seal'),
+  drawingWidth:Math.max(14,Math.round(size/18)),strokeAnimationSpeed:1,delayBetweenStrokes:350,
+  charDataLoader:(c,done)=>done(STROKES[c])});
+ if(wMode==='demo'){msg.textContent=`획순을 보여 줘요. 모두 ${total}획이에요.`;
+  writer.animateCharacter({onComplete:()=>{if(wMode==='demo')msg.textContent=`${total}획이에요. 이제 “따라 쓰기”를 눌러 써 보세요.`}});return}
+ msg.textContent=`첫 번째 획부터 써 보세요. (0 / ${total}획)`;
+ writer.quiz({showHintAfterMisses:wMode==='free'?3:1,highlightOnComplete:true,leniency:1.15,
+  onCorrectStroke:s=>{msg.textContent=`좋아요! (${s.strokeNum+1} / ${total}획)`},
+  onMistake:s=>{msg.textContent=wMode==='free'&&s.mistakesOnStroke<3?`순서나 방향을 다시 생각해 보세요. (${s.strokeNum+1}번째 획)`:`빨간 힌트를 따라 다시 써 보세요. (${s.strokeNum+1}번째 획)`},
+  onComplete:s=>{msg.className='w-msg good';msg.textContent=s.totalMistakes===0?'완벽해요! 한 번도 틀리지 않았어요. 🎉':`다 썼어요! 틀린 획 ${s.totalMistakes}번. 한 번 더 써 볼까요?`}})}
+let wResize=null;
+window.addEventListener('resize',()=>{clearTimeout(wResize);wResize=setTimeout(()=>{if(mode==='write'&&writer)startWrite()},250)});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(mode==='write'&&writer)startWrite()})}catch(e){}
+
+/* ===== global controls ===== */
+$('#back').onclick=()=>{hush();combo=0;showCombo();if(mode==='write'&&wBack==='dex')renderDex();else home()};
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT')return;
+ if(e.key==='Enter'){const n=$('#next')||$('#again');if(n&&document.activeElement!==n){e.preventDefault();n.click()}return}
+ if(mode==='dex'&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){dexMove(e.key==='ArrowRight'?1:-1);return}
+ if(mode==='write'&&wList.length>1&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){writeMove(e.key==='ArrowRight'?1:-1);return}
+ if(mode==='lesson'&&/^[1-9]$/.test(e.key)&&!locked){const b=[...document.querySelectorAll('.opt:not(:disabled),.cell:not(:disabled)')][+e.key-1];if(b)b.click()}});
+home();
+</script>
+</body>
+</html>
