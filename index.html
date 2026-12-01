@@ -45,10 +45,6 @@
   #detected{display:flex;align-items:center;gap:10px;margin-top:8px;min-height:40px}
   #detTone{font-size:24px;font-weight:700;min-width:76px}
   #detInfo{font-size:13px;color:var(--muted);line-height:1.4}
-  /* C: recognizer switch (C / v3i) under the live pitch plot */
-  .engine{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-top:8px}
-  .engine select{padding:3px 6px;font-size:12px}
-  #detCmp{font-size:12px;color:var(--muted);margin-top:2px;min-height:15px}
   .legend{display:grid;grid-template-columns:auto auto 1fr;gap:8px 10px;align-items:center;font-size:14px}
   .legend b{font-size:15px;white-space:nowrap}
   .legend .ex{color:var(--muted);font-size:13px}
@@ -156,9 +152,6 @@
       <h3 data-i18n="pitchTitle"></h3>
       <canvas id="pitch"></canvas>
       <div id="detected"><div id="detTone">—</div><div id="detInfo"></div></div>
-      <div id="detCmp"></div>
-      <label class="engine"><span data-i18n="engine"></span>
-        <select id="engineSel"><option value="C">C1 (rules)</option><option value="C2">C2 (model)</option><option value="v3i">v3i</option></select></label>
     </div>
 
     <div class="card legend" id="legend"></div>
@@ -188,81 +181,6 @@
 </main>
 
 <script>
-/* ============================================================
-   版本号：每次上传日志都作为 version 字段发送（复制日志时也带上）。
-   接收日志的 Apps Script 按这个值把日志写进同名的标签页，所以改版时只改这里即可，例如 "C2"。
-   （标签页名不能含 [ ] * ? : / \ 这些字符，最长 100 字）
-   ============================================================ */
-const APP_VERSION = "C2";
-
-/* ============================================================
-   C2 模型引擎参数（tonara MLP 的移植；模型权重本身在 TONARA_MLP 里，原样搬运，不要改）
-   ============================================================ */
-const C2_ENGINE = {
-  // tonara 的 pYIN 帧移是 256 / 16000 Hz = 16 ms；时长特征 voicedLen（第 32 个输入）是按这个帧数训练的。
-  // 本游戏每个屏幕帧取一次音高：60 Hz 屏幕约 16.7 ms（几乎一样），120 Hz 屏幕约 8.3 ms（帧数会多一倍）。
-  // 帧间隔和 16 ms 相差超过 FRAME_TOL 时，先把有声帧序列按时间重采样到 16 ms 一帧，再进 tonara 的处理流程。
-  TONARA_HOP_MS: 16,
-  FRAME_TOL: 0.2,         // 相差 20% 以内（约 12.8~19.2 ms/帧）不重采样，和 tonara 完全同样处理
-  MIN_HZ: 50, MAX_HZ: 500,// tonara：平均音高不在这个范围内 → 不判（outOfRange）
-  ALT_RATIO: 0.5,         // 「接近边界」：第二名的偏置后得分 ≥ 第一名 × 这个比例 → 第二名记为 alt
-                          //   （只给「初学者宽松判定」用；tonara 本身没有这个概念）
-};
-
-/* ============================================================
-   C 引擎声调判定参数（调参只改这里）
-   单位说明：
-   · 半音 = 12·log2(f / 参考频率)，参考频率 = 这个音节清理后曲线的中位数（Hz）
-   · 曲线重采样成 20 个点（0 = 开头，19 = 结尾），所以斜率与语速无关
-   · 「斜率」= 线性回归直线在那一段上的总变化量（半音）。
-       整体斜率：从开头到结尾；前半段斜率：第 0~9 点；后半段斜率：第 10~19 点
-       例：整体斜率 −3 表示整个音节大约下降 3 个半音
-   · 「相对一声高度」= 比玩家一声高度（v3i 里学到的 hiLevel）高/低多少半音；还没学到时为空，相关规则跳过
-   ============================================================ */
-const C_ENGINE = {
-  // ---------- 1. 音高曲线清理 ----------
-  MIN_CLARITY: 0.72,      // 清晰度低于这个值的帧丢掉（YIN：1 − 谷底值；v3i 最低接受到 0.68）
-  MIN_RMS_REL: 0.12,      // 音量低于本音节最大音量 × 这个比例的帧丢掉
-  OCT_RATIO_MIN: 1.75,    // 相邻帧频率比在 [MIN, MAX] 之间 → 当作倍频跳变，除以 2 折回
-  OCT_RATIO_MAX: 2.30,    //   （比值在 [1/MAX, 1/MIN] 之间 → 半频跳变，乘以 2 折回）
-  MEDIAN_WIN: 5,          // 中值滤波窗口（帧数，奇数），去毛刺
-  TRIM_HEAD: 2,           // 裁掉开头不稳定的帧数
-  TRIM_TAIL: 3,           // 裁掉结尾不稳定的帧数（四声结尾常有气泡音/掉音）
-  MIN_FRAMES: 5,          // 清理后至少要剩这么多有声帧，否则 C 不判（游戏改用 v3i 结果）
-  MIN_DUR_MS: 70,         // 清理后有效时长至少这么长（毫秒），否则 C 不判
-  N_POINTS: 20,           // 重采样点数
-
-  // ---------- 2. 一声（平） ----------
-  FLAT_RANGE: 1.5,        // 音高范围 < 这个值（半音）算「平」的边界
-  BIAS_T1: 0.4,           // 一声偏置：范围 < FLAT_RANGE − BIAS_T1 才直接判一声；
-                          //   落在 [FLAT_RANGE − BIAS_T1, FLAT_RANGE) 的边界区，有二/三声迹象就判二/三声
-  ZONE1_DIP_SIGN: 0.4,    // 一声边界区里「先降后升」各达到这么多半音 → 算三声/二声迹象
-  LOW_FLAT_REL_HI: -3.5,  // 平调但整体比一声高度低这么多（半音）以上 → 低平 = 半三声，判三声
-  BIAS_LOW: 0.5,          // 一声边界区里判「低」时放宽这么多半音（偏向三声）
-
-  // ---------- 3. 四声（降） ----------
-  FALL4_SLOPE: -2.5,      // 整体斜率 ≤ 这个值（明显下降）
-  FALL4_RANGE: 2.5,       // 且音高范围 ≥ 这个值（范围大）
-  FALL4_MINPOS: 0.55,     // 且最低点在后面（位置 ≥ 这个值）
-  FALL4_MAX_RISE: 0.8,    // 且最低点之后回升 < 这个值（半音）；回升更多就不是四声
-  BIAS_T4: 0.5,           // 四声偏置：斜率 ≤ FALL4_SLOPE − BIAS_T4 且范围 ≥ FALL4_RANGE + BIAS_T4 才直接判四声；
-                          //   只够宽松条件的边界区，有三声迹象就判三声
-  ZONE4_RISE_SIGN: 0.4,   // 四声边界区：最低点后回升 ≥ 这个值 → 三声迹象
-  ZONE4_MINPOS_SIGN: 0.8, // 四声边界区：最低点位置 ≤ 这个值（没降到最后）→ 三声迹象
-  LOW_FALL_START_REL_HI: -2.5, // 下降但起点就比一声高度低这么多 → 低降 = 半三声，判三声（四声从高处起）
-  HIGH_START_REL_HI: -1.0,     // 起点不低于一声高度这么多 …
-  SOFT_FALL4_SLOPE: -1.5,      // … 且整体斜率 ≤ 这个值、后面没回升 → 小幅度的四声（不够上面的大降条件）
-
-  // ---------- 4. 二声 / 三声（不看整体斜率，看前半段） ----------
-  RISE2_S1: 0.4,          // 前半段斜率 ≥ 这个值（半音）→ 前半段上升 → 二声
-  BIAS_23: 0.25,          // 前半段斜率离 RISE2_S1 不到这么多 → 标记为接近边界（日志里 CAlt）
-  MINPOS3: 0.35,          // 前半段下降/持平，且最低点位置 ≥ 这个值（中后段）→ 三声
-  HALF3_RISE_MAX: 1.0,    // 三声里最低点后回升 < 这个值 → 记为半三声（half3），只影响日志里的规则名
-  LATE2_DIP_MAX: 0.5,     // 补充规则「平起后升」：前面几乎不降（开头到最低点 < 这个值）…
-  LATE2_S2_MIN: 2.0,      // … 后半段上升 ≥ 这个值 → 二声（二声常先平一段再升）。设成 Infinity 可关闭这条
-  RISE_S2_MIN: 0.4,       // 最低点很靠前、前半段不升：后半段上升 ≥ 这个值 → 二声（声母造成的开头小凹）
-};
-
 /* ============================================================
    UI text (Korean / English). Chinese appears only as learning content.
    ============================================================ */
@@ -334,7 +252,6 @@ const I18N = {
     skipTut:'튜토리얼 건너뛰기',
     pauseTitle:'일시정지', pauseP:'일시정지 중에도 말하면서 성조 인식을 연습할 수 있어요.', resume:'계속하기',
     pauseBtn:'일시정지 (스페이스바)', restartBtn:'처음부터 다시 (R)', restart:'처음부터 다시',
-    engine:'성조 판정 방식 (게임에 쓰는 쪽)',
   },
   en: {
     title:'Tone Fish',
@@ -403,7 +320,6 @@ const I18N = {
     skipTut:'Skip tutorial',
     pauseTitle:'Paused', pauseP:'You can keep speaking while paused to practice tone detection.', resume:'Resume',
     pauseBtn:'Pause (Space)', restartBtn:'Restart (R)', restart:'Restart',
-    engine:'Tone recognizer (used by the game)',
   },
 };
 let lang = 'en';
@@ -470,21 +386,78 @@ const CF = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Apple SD Gothic Neo"
 //       Tone 3 but dipping first and rising at the end counts as Tone 2 (lenient2:"dip"); not in the cooldown
 // v3i9 = v3i8 + Tone 3 card "low" leniency: low point 3.2+ st (was 3.5) under Tone 1, ends at most 0.8 st (was 0.6)
 //       above its start (sheet vpf9zupr v3i8: 好 -3.25, 小 endRel 0.61 just missed it; her tones move little)
-// ---- C 系列（和 v3 系列是两条开发线，判定方式完全不同）----
-// C1   = 以 v3i9 为底 + C 引擎声调判定（参考 tonara：清理音高曲线 → 相对半音 → 重采样 20 点 → 斜率/最低点等特征 → 规则）。
-//       每个音节同时跑 v3i 和 C 引擎，游戏默认用 C；音高图下方的开关可切回 v3i（记在浏览器里）。
-//       日志每条追加：engine、target、v3i、C、CRule、CAlt、curve20、kf（C 引擎特征）；上传包追加 engine、accV3i、accC、nV3i、nC。
-//       分音节、"无音高"判断、初学者宽松判定、日志上传都和 v3i9 一样。
-// C2   = C1 + C2 模型引擎：tonara（github.com/dima-xd/tonara，MIT）的 MLP 声调分类器移植到 JS
-//       （refineF0 → semitoneContour/toneModelInput 的 32 维输入 → 32-48-24-4 MLP → 偏置后取最大）。
-//       每个音节同时跑 v3i、C1 规则（引擎名仍是 "C"）和 C2 模型三套，下拉开关三选一，默认 C1 规则
-//       （C2 模型对短音节偏向判三声，先只记录日志对比；已在浏览器里记住选择的人不受影响）。
-//       日志每条再追加：C2、C2P（1~4 声概率）、C2Conf、C2Alt、C2Err；上传包追加 accC2、nC2、engines。
-// （APP_VERSION 常量本身定义在脚本最顶部）
+// v3i10 = v3i9 + C1 规则引擎（classifyC）作为「第二意见」：v3i 判一声、而 C1 用上升规则（rise1 / lateRise /
+//       earlyDip）判二声时，改判二声；其他情况一律用 v3i 的结果。开关和规则列表见下面的 V3I10_OVERRIDE。
+//       没有下拉开关，界面和 v3i 的其他判定逻辑与 v3i9 相同；日志仍上传到 v3 系列原来的网址。
+//       日志每个音节追加：v3i（v3i 原判定）、C（C1 判定）、CRule（C1 规则名）、override（是否改判，true/false）。
+const APP_VERSION = "v3i10";
+
+/* ============================================================
+   v3i10 改判规则（C1 第二意见）
+   ============================================================ */
+const V3I10_OVERRIDE = {
+  ENABLED: true,                                   // false = 关闭改判（C1 照常运行并记日志，但游戏只用 v3i 结果）
+  FROM_TONE: 1,                                    // v3i 判成这个声调时才考虑改判
+  TO_TONE: 2,                                      // C1 判成这个声调时才改判
+  RISE_RULES: ['rise1', 'lateRise', 'earlyDip'],   // C1 的这些上升规则才算数（一声边界区里的 "flatZone>rise1" 等也算）
+};
+
+/* ============================================================
+   C1 引擎声调判定参数（和 index.C1.html 里的 C_ENGINE 完全相同；调参只改这里）
+   单位说明：
+   · 半音 = 12·log2(f / 参考频率)，参考频率 = 这个音节清理后曲线的中位数（Hz）
+   · 曲线重采样成 20 个点（0 = 开头，19 = 结尾），所以斜率与语速无关
+   · 「斜率」= 线性回归直线在那一段上的总变化量（半音）。
+       整体斜率：从开头到结尾；前半段斜率：第 0~9 点；后半段斜率：第 10~19 点
+       例：整体斜率 −3 表示整个音节大约下降 3 个半音
+   · 「相对一声高度」= 比玩家一声高度（v3i 里学到的 hiLevel）高/低多少半音；还没学到时为空，相关规则跳过
+   ============================================================ */
+const C_ENGINE = {
+  // ---------- 1. 音高曲线清理 ----------
+  MIN_CLARITY: 0.72,      // 清晰度低于这个值的帧丢掉（YIN：1 − 谷底值；v3i 最低接受到 0.68）
+  MIN_RMS_REL: 0.12,      // 音量低于本音节最大音量 × 这个比例的帧丢掉
+  OCT_RATIO_MIN: 1.75,    // 相邻帧频率比在 [MIN, MAX] 之间 → 当作倍频跳变，除以 2 折回
+  OCT_RATIO_MAX: 2.30,    //   （比值在 [1/MAX, 1/MIN] 之间 → 半频跳变，乘以 2 折回）
+  MEDIAN_WIN: 5,          // 中值滤波窗口（帧数，奇数），去毛刺
+  TRIM_HEAD: 2,           // 裁掉开头不稳定的帧数
+  TRIM_TAIL: 3,           // 裁掉结尾不稳定的帧数（四声结尾常有气泡音/掉音）
+  MIN_FRAMES: 5,          // 清理后至少要剩这么多有声帧，否则 C1 不判（不改判）
+  MIN_DUR_MS: 70,         // 清理后有效时长至少这么长（毫秒），否则 C1 不判
+  N_POINTS: 20,           // 重采样点数
+
+  // ---------- 2. 一声（平） ----------
+  FLAT_RANGE: 1.5,        // 音高范围 < 这个值（半音）算「平」的边界
+  BIAS_T1: 0.4,           // 一声偏置：范围 < FLAT_RANGE − BIAS_T1 才直接判一声；
+                          //   落在 [FLAT_RANGE − BIAS_T1, FLAT_RANGE) 的边界区，有二/三声迹象就判二/三声
+  ZONE1_DIP_SIGN: 0.4,    // 一声边界区里「先降后升」各达到这么多半音 → 算三声/二声迹象
+  LOW_FLAT_REL_HI: -3.5,  // 平调但整体比一声高度低这么多（半音）以上 → 低平 = 半三声，判三声
+  BIAS_LOW: 0.5,          // 一声边界区里判「低」时放宽这么多半音（偏向三声）
+
+  // ---------- 3. 四声（降） ----------
+  FALL4_SLOPE: -2.5,      // 整体斜率 ≤ 这个值（明显下降）
+  FALL4_RANGE: 2.5,       // 且音高范围 ≥ 这个值（范围大）
+  FALL4_MINPOS: 0.55,     // 且最低点在后面（位置 ≥ 这个值）
+  FALL4_MAX_RISE: 0.8,    // 且最低点之后回升 < 这个值（半音）；回升更多就不是四声
+  BIAS_T4: 0.5,           // 四声偏置：斜率 ≤ FALL4_SLOPE − BIAS_T4 且范围 ≥ FALL4_RANGE + BIAS_T4 才直接判四声；
+                          //   只够宽松条件的边界区，有三声迹象就判三声
+  ZONE4_RISE_SIGN: 0.4,   // 四声边界区：最低点后回升 ≥ 这个值 → 三声迹象
+  ZONE4_MINPOS_SIGN: 0.8, // 四声边界区：最低点位置 ≤ 这个值（没降到最后）→ 三声迹象
+  LOW_FALL_START_REL_HI: -2.5, // 下降但起点就比一声高度低这么多 → 低降 = 半三声，判三声（四声从高处起）
+  HIGH_START_REL_HI: -1.0,     // 起点不低于一声高度这么多 …
+  SOFT_FALL4_SLOPE: -1.5,      // … 且整体斜率 ≤ 这个值、后面没回升 → 小幅度的四声（不够上面的大降条件）
+
+  // ---------- 4. 二声 / 三声（不看整体斜率，看前半段） ----------
+  RISE2_S1: 0.4,          // 前半段斜率 ≥ 这个值（半音）→ 前半段上升 → 二声
+  BIAS_23: 0.25,          // 前半段斜率离 RISE2_S1 不到这么多 → 标记为接近边界
+  MINPOS3: 0.35,          // 前半段下降/持平，且最低点位置 ≥ 这个值（中后段）→ 三声
+  HALF3_RISE_MAX: 1.0,    // 三声里最低点后回升 < 这个值 → 记为半三声（half3），只影响日志里的规则名
+  LATE2_DIP_MAX: 0.5,     // 补充规则「平起后升」：前面几乎不降（开头到最低点 < 这个值）…
+  LATE2_S2_MIN: 2.0,      // … 后半段上升 ≥ 这个值 → 二声（二声常先平一段再升）。设成 Infinity 可关闭这条
+  RISE_S2_MIN: 0.4,       // 最低点很靠前、前半段不升：后半段上升 ≥ 这个值 → 二声（声母造成的开头小凹）
+};
 // Where the recognition log of each game is sent (Google Apps Script web app URL, ends in /exec).
 // While it is not an https:// address nothing is sent.
-// C1: its own deployment of the same Apps Script project (the v3 series keeps the old URL)
-const LOG_URL = "https://script.google.com/macros/s/AKfycbxh8HaAsVEwLeMStPxWuxEUe3aN27SEtTV2idKTbLNCgR4sHvaair7bsul9WlxXONojgw/exec";
+const LOG_URL = "https://script.google.com/macros/s/AKfycbyf8HQvV4mMb5x-WWOCm2TqMXNlyHWIBGnKH30d9ozhTLjKRKvAMhAzcTMeck7MnibRPw/exec";
 // Recognition exactly as in the last Nov 23 version.
 const cfg = { sens:8, flat:1.6, minMs:100, endMs:160, lenient:true };
 // Adaptive voice gate: track the background-noise level and treat anything clearly above it as voice.
@@ -518,15 +491,6 @@ let sendLogs = true;
 try{ sendLogs = localStorage.getItem('toneFishSendLogs') !== '0'; }catch(e){}
 { const c=document.getElementById('s_upload'); c.checked=sendLogs;
   c.onchange=()=>{ sendLogs=c.checked; try{ localStorage.setItem('toneFishSendLogs', sendLogs?'1':'0'); }catch(e){} }; }
-// C: which recognizer the game uses ("C" by default, or "v3i"); both run on every syllable either way.
-// C2: three recognizers — "C" (C1 rules, default), "C2" (tonara model), "v3i". All three run on every syllable and
-// are logged whichever is chosen. A choice already remembered in this browser is kept.
-const ENGINES = ['C2', 'C', 'v3i'];
-const DEFAULT_ENGINE = 'C';
-let engine = DEFAULT_ENGINE;
-try{ const s=localStorage.getItem('toneFishEngine'); if(ENGINES.includes(s)) engine=s; }catch(e){}
-{ const s=document.getElementById('engineSel'); s.value=engine;
-  s.onchange=()=>{ engine = ENGINES.includes(s.value) ? s.value : DEFAULT_ENGINE; try{ localStorage.setItem('toneFishEngine', engine); }catch(e){} }; }
 
 /* ============================================================
    Side panel: legend & buttons
@@ -556,7 +520,7 @@ function renderKeys(){
    ============================================================ */
 let audioCtx=null, micOn=false, level=0, micErrMsg=null;
 const yinD = new Float32Array(1200);
-let yinClarity = 0;   // C: clarity of the last pitch yin() returned
+let yinClarity = 0;   // v3i10: clarity of the last pitch yin() returned (only the C1 second opinion uses it)
 function yin(buf, sr){
   const minF=70, maxF=550;
   const maxTau=Math.min(Math.floor(sr/minF), yinD.length-1), minTau=Math.floor(sr/maxF);
@@ -580,7 +544,7 @@ function yin(buf, sr){
     let best=minTau; for(let t=minTau+1; t<=maxTau; t++) if(yinD[t]<yinD[best]) best=t;
     if(yinD[best]<0.32) tau=best; else return null;
   }
-  yinClarity = 1 - yinD[tau];   // C: 清晰度（1 − YIN 谷底值，越接近 1 越像周期音），只给 C 筛帧用
+  yinClarity = 1 - yinD[tau];   // v3i10: 清晰度（1 − YIN 谷底值），只给 C1 筛帧用，不影响 v3i
   // parabolic interpolation
   let bt=tau;
   if(tau>1 && tau<maxTau){
@@ -719,40 +683,32 @@ function logRec(heard, info, ignored, tgt, lenient, extra){
     if(info.vmask) e.vmask=info.vmask;
     if(info.fewPitch) e.fewPitch=true;   // kept although only 2-3 frames had a pitch (creaky voice)
   }
+  if(info && info.C) appendSecondOpinion(e, info.v3iTone ?? null, info.C, !!info.override);
   if(extra) Object.assign(e, extra);
-  if(info && info.C) appendCmp(e, tgt, info.v3i ? info.v3i.tone : null, info.C, info.engine, info.C2);
   pushLog(e);
 }
-// C2 model fields, appended after the C1 fields:
-//   C2      the model's tone (1-4, null = no result)    C2P   softmax probabilities of tones 1-4 (before the bias)
-//   C2Conf  probability of the chosen tone (tonara's confidence)    C2Alt  runner-up when close (see ALT_RATIO)
-//   C2Err   why the model gave no tone (noVoicing / outOfRange), else null
-function appendC2(e, m){
-  e.C2 = m && m.tone!=null ? m.tone : null;
-  e.C2P = m && m.p ? m.p.map(x=>Math.round(x*1000)/1000) : null;
-  e.C2Conf = m && m.conf!=null ? Math.round(m.conf*1000)/1000 : null;
-  e.C2Alt = m && m.alt!=null ? m.alt : null;
-  e.C2Err = m && m.tone==null ? (m.reason || null) : null;
-}
-// C comparison fields, appended after all the v3i fields of a log entry:
-//   engine   recognizer the game used for "heard" ("C", or "v3i" when switched or C gave no tone)
-//   target   the card's tone (same as want)    v3i / C   each recognizer's raw call (before leniency, null = none)
-//   CRule  which C rule decided (or why C gave no tone)    CAlt  runner-up in a boundary zone
-//   curve20  the 20-point curve (semitones from the syllable's median)    kf  the C features
-function appendCmp(e, tgt, v3iTone, k, eng, m){
-  e.engine = eng || null;
-  e.target = tgt ? tgt.tone : null;
-  e.v3i = v3iTone ?? null;
-  e.C = k ? k.tone : null;
+// v3i10: 日志里的 C1 第二意见字段
+//   v3i      v3i 原判定（改判之前；没有音高的音节为 null）
+//   C        C1 判定（C1 帧太少不判时为 null）       CRule  C1 规则名（不判时为原因，例如 "fewFrames"）
+//   override 这个音节是否从 v3i 的一声改判成了二声（heard 是改判后的结果）
+function appendSecondOpinion(e, v3iTone, k, override){
+  e.v3i = v3iTone;
+  e.C = k && k.tone!=null ? k.tone : null;
   e.CRule = k ? (k.rule || k.reason || null) : null;
-  e.CAlt = k && k.alt!=null ? k.alt : null;
-  e.curve20 = k && k.curve ? k.curve.map(x=>Math.round(x*100)/100) : null;
-  if(k && k.feats){
-    const f=k.feats, o={};
-    for(const [n,v] of Object.entries(f)) o[n] = v==null ? null : (n==='dur' ? Math.round(v) : n==='refHz' ? Math.round(v*10)/10 : r2(v));
-    e.kf = o;
-  } else e.kf = null;
-  appendC2(e, m);
+  e.override = override;
+}
+// v3i10 改判：v3i 判一声、C1 用上升规则判二声 → 二声。r 是 classify() 的结果，就地修改。
+// 改判后原来的一声留作备选（alt=1, ambiguous=true），所以开着初学者宽松判定时，一声卡片照样算对 ——
+// 改判只会让二声卡片多判对，不会让一声卡片多判错。v3i 的一声高度学习、KNN 样本库都在 classify() 里
+// 按 v3i 原判定完成，改判不影响它们。
+function secondOpinionC(r, pts){
+  const O=V3I10_OVERRIDE;
+  r.v3iTone = r.tone;
+  r.C = classifyC(pts);
+  const rule = String(r.C.rule || '').split('>').pop();   // "flatZone>rise1" → "rise1"
+  r.override = !!(O.ENABLED && r.tone===O.FROM_TONE && r.C.tone===O.TO_TONE && O.RISE_RULES.includes(rule));
+  if(r.override){ r.tone=O.TO_TONE; r.alt=O.FROM_TONE; r.ambiguous=true; }
+  return r;
 }
 // Send the not-yet-sent part of the current game (anonymous: player ID only) to LOG_URL. Reasons:
 //   auto     every 30 new decided syllables during play (the game is endless, it may never "end")
@@ -777,22 +733,11 @@ function uploadGame(reason){
   const payload = { app:document.title, version:APP_VERSION, playerId:PLAYER_ID,
     sentAt:now.toISOString(), tzOffsetMin:-now.getTimezoneOffset(), startedAt:gameStartedAt, part:gamePart, end:reason,
     accuracy: decided.length ? Math.round(1000*ok/decided.length)/1000 : null, syllables:decided.length,
-    ua:navigator.userAgent.slice(0,80), cfg, log, ...cmpStats(log) };
+    ua:navigator.userAgent.slice(0,80), cfg, log };
   gamePart++;
   let body = JSON.stringify(payload);
   while(body.length > 190000 && payload.log.length > 5){ payload.log = payload.log.slice(Math.ceil(payload.log.length*0.1)); body = JSON.stringify(payload); }
   return sendLog(body, reason==='exit');
-}
-// C: raw accuracy of each recognizer in this part (its own call equal to the card's tone, no leniency),
-// over the syllables where that recognizer gave a tone (cooldown / early ones included: both ran on them).
-// engine: the recognizer chosen with the switch when the part was sent.
-function cmpStats(log){
-  const acc = k => { const L=log.filter(e=>e.want && e[k]!=null); return L.length ? Math.round(1000*L.filter(e=>e[k]===e.want).length/L.length)/1000 : null; };
-  const n = k => log.filter(e=>e.want && e[k]!=null).length;
-  // engines: which result fields this version logs (and which has a rule-name field), so the log collector can
-  // build its "<version>_明细" / "<version>_每局" columns without being edited for each version
-  return { engine, accV3i:acc('v3i'), accC:acc('C'), accC2:acc('C2'), nV3i:n('v3i'), nC:n('C'), nC2:n('C2'),
-           engines:[{name:'v3i'}, {name:'C', rule:'CRule'}, {name:'C2'}] };
 }
 // text/plain: a "simple" request that Apps Script accepts without a CORS preflight.
 // Leaving the page: sendBeacon (survives the unload); if it is missing or refuses, fetch with keepalive.
@@ -817,7 +762,7 @@ async function copyRecLog(){
   const msg=document.getElementById('logMsg');
   if(!recLog.length){ msg.textContent=L().logEmpty; return; }
   const misses=recLog.filter(e=>e.want && e.heard!==e.want).length;
-  const text=JSON.stringify({app:document.title, version:APP_VERSION, ua:navigator.userAgent.slice(0,80), cfg, misses, log:recLog, ...cmpStats(recLog)});
+  const text=JSON.stringify({app:document.title, version:APP_VERSION, ua:navigator.userAgent.slice(0,80), cfg, misses, log:recLog});
   try{ await navigator.clipboard.writeText(text); msg.textContent=L().logCopied(recLog.length, misses); return; }catch(e){}
   // clipboard blocked: show the text so it can be copied by hand
   let ta=document.getElementById('logText');
@@ -828,19 +773,10 @@ function finishSeg(){
   seg.active=false;
   const r=classify(seg.pts);
   if(r){
-    // C: run both recognizers. r.v3i keeps the v3i call; with the C engine (and a C result) the game uses
-    // the C tone and its runner-up (alt) for the "close call" leniency. Everything else (segmenting, the
-    // v3i features that the other leniencies and the plot use, voice-range learning) stays as in v3i.
-    r.v3i = {tone:r.tone, alt:r.alt ?? null, ambiguous:!!r.ambiguous};
-    r.C = classifyC(seg.pts);
-    r.C2 = classifyC2(seg.pts);
-    // the chosen engine; if it gave no tone, fall back to v3i
-    const pick = engine==='C2' ? r.C2 : engine==='C' ? r.C : null;
-    r.engine = (pick && pick.tone!=null) ? engine : 'v3i';
-    if(r.engine!=='v3i'){ r.tone=pick.tone; r.alt=pick.alt; r.ambiguous=pick.alt!=null; }
     // whole voiced sound (all frames, pitched or not), for the Tone 4 creak leniency (v3i6)
     const all=seg.pts; r.segDur = all[all.length-1].t - all[0].t + 16;
     r.creakAll = all.filter(p=>p.st==null).length / all.length;
+    secondOpinionC(r, all);   // v3i10: C1 second opinion (may change Tone 1 → Tone 2)
     lastContour=r;
     const c = state==='play' ? (readNow() ? currentTarget() : hudTarget()) : null;   // the card being read (plot only)
     lastRefTone = c ? c.tone : null;
@@ -872,9 +808,7 @@ function logNoReaction(pts){
             relHi: stMean!=null && hi!=null ? r2(stMean-hi) : null,
             rmsMean: Math.round(mean(pts.map(p=>p.rms ?? 0))*10000)/10000 };
   if(len4) Object.assign(e, {lenient:true, lenient4:'creak', creakRatio:r2(creakRatio)}, readNow() ? null : {early:true});
-  // C comparison: v3i found too little pitch; what C makes of the same frames is logged (the game still
-  // treats the sound as "no pitch" with either recognizer)
-  appendCmp(e, tgt, null, classifyC(pts), engine, classifyC2(pts));
+  appendSecondOpinion(e, null, classifyC(pts), false);   // v3i10: v3i gave no tone, so nothing to change (log only)
   pushLog(e);
   // counted like a Tone 4 read right (green "Correct!", the fish moves; read early: for the previewed card)
   if(len4) applyTone(4, 'creak', {dur, range:0});
@@ -1275,357 +1209,6 @@ function decideCore(f, th){
   return {tone, s3, longLow: longLow && tone===3, fallRise:false, peakFall};
 }
 
-/* ============================================================
-   C 引擎声调判定（参数见脚本顶部 C_ENGINE）
-   输入：一个音节的原始帧 {t, st, rms, clar}（st = 比 55 Hz 高多少半音，无音高为 null）
-   输出：{tone, rule, alt, curve, feats} 或 {tone:null, reason}（帧太少，不判）
-   ============================================================ */
-function classifyC(all){
-  const K=C_ENGINE;
-  if(!all || !all.length) return {tone:null, reason:'empty'};
-  // 1a. 只保留有声帧：有音高、清晰度够、音量够
-  const peakRms = Math.max(...all.map(p=>p.rms ?? 0));
-  let fr = all.filter(p=>p.st!=null && (p.clar==null || p.clar>=K.MIN_CLARITY) && (p.rms ?? 1) >= peakRms*K.MIN_RMS_REL)
-              .map(p=>({t:p.t, hz:55*Math.pow(2, p.st/12)}));
-  const voicedN = fr.length;
-  if(fr.length < K.MIN_FRAMES) return {tone:null, reason:'fewFrames', voiced:voicedN};
-  // 1b. 倍频/半频修正：从最接近中位数的帧出发，向两边走；和相邻（已修正）帧之比约 2 或 0.5 就折回
-  const hz = fr.map(p=>p.hz), med0 = median(hz);
-  let anchor=0; hz.forEach((x,i)=>{ if(Math.abs(x-med0)<Math.abs(hz[anchor]-med0)) anchor=i; });
-  const fold = (x, ref) => {
-    const r = x/ref;
-    if(r>=K.OCT_RATIO_MIN && r<=K.OCT_RATIO_MAX) return x/2;
-    if(r<=1/K.OCT_RATIO_MIN && r>=1/K.OCT_RATIO_MAX) return x*2;
-    return x;
-  };
-  for(let i=anchor+1;i<hz.length;i++) hz[i]=fold(hz[i], hz[i-1]);
-  for(let i=anchor-1;i>=0;i--)        hz[i]=fold(hz[i], hz[i+1]);
-  // 1c. 中值滤波去毛刺
-  const hw = Math.floor(K.MEDIAN_WIN/2);
-  let sm = hz.map((_,i)=>median(hz.slice(Math.max(0,i-hw), i+hw+1)));
-  let ts = fr.map(p=>p.t);
-  // 1d. 裁掉开头/结尾不稳定的帧（剩下的帧不够时少裁一些）
-  let h=K.TRIM_HEAD, tl=K.TRIM_TAIL;
-  while(sm.length-h-tl < K.MIN_FRAMES && (h>0 || tl>0)){ if(tl>=h && tl>0) tl--; else h--; }
-  sm = sm.slice(h, sm.length-tl); ts = ts.slice(h, ts.length-tl);
-  const dur = ts[ts.length-1] - ts[0] + 16;
-  if(sm.length < K.MIN_FRAMES || dur < K.MIN_DUR_MS) return {tone:null, reason:'short', voiced:voicedN, dur};
-  // 2a. Hz → 相对半音（参考 = 中位数）
-  const refHz = median(sm);
-  const semi = sm.map(f=>12*Math.log2(f/refHz));
-  // 2b. 按时间线性插值重采样成 N 点（中间丢掉的帧自然被插值补上）
-  const N=K.N_POINTS, curve=[];
-  for(let j=0;j<N;j++){
-    const t = ts[0] + (ts[ts.length-1]-ts[0])*j/(N-1);
-    let i=0; while(i<ts.length-2 && ts[i+1]<t) i++;
-    const span = ts[i+1]-ts[i], u = span>0 ? Math.min(1, Math.max(0, (t-ts[i])/span)) : 0;
-    curve.push(semi[i] + (semi[i+1]-semi[i])*u);
-  }
-  // 3. 特征
-  const feats = cFeatures(curve, dur, refHz);
-  feats.voiced = voicedN; feats.frames = all.length;
-  const d = decideC(feats);
-  return {...d, curve, feats};
-}
-// 一段点的线性回归斜率，x 归一化到 0~1 → 数值 = 回归直线在这一段上的总变化量（半音）
-function cSlope(pts){
-  const n=pts.length; if(n<2) return 0;
-  let sx=0, sy=0, sxx=0, sxy=0;
-  pts.forEach((y,i)=>{ const x=i/(n-1); sx+=x; sy+=y; sxx+=x*x; sxy+=x*y; });
-  const den = n*sxx - sx*sx;
-  return den ? (n*sxy - sx*sy)/den : 0;
-}
-function cFeatures(c, dur, refHz){
-  const N=c.length, half=Math.floor(N/2);
-  let mi=0, xi=0; c.forEach((y,i)=>{ if(y<c[mi]) mi=i; if(y>c[xi]) xi=i; });
-  const hi = hiLevel();                       // 玩家一声高度（比 55 Hz 高多少半音），未知为 null
-  const refSt = 12*Math.log2(refHz/55);       // 参考频率换成同一刻度
-  return {
-    slope:  cSlope(c),                      // 整体斜率
-    slope1: cSlope(c.slice(0, half)),       // 前半段斜率
-    slope2: cSlope(c.slice(half)),          // 后半段斜率
-    minPos: mi/(N-1),                         // 最低点位置 0~1
-    maxPos: xi/(N-1),                         // 最高点位置 0~1（只记日志）
-    range:  c[xi]-c[mi],                      // 音高范围（半音）
-    dur,                                      // 有效时长（毫秒）
-    dip:    c[0]-c[mi],                       // 开头到最低点下降了多少
-    rise:   c[N-1]-c[mi],                     // 最低点到结尾回升了多少
-    refHz,                                    // 参考频率（中位数，Hz）
-    relHi:      hi!=null ? refSt - hi : null,          // 整体（中位数）相对一声高度
-    startRelHi: hi!=null ? refSt + c[0] - hi : null,   // 起点相对一声高度
-  };
-}
-// 判定规则。只用特征，日志里的 kf 可以离线重放
-// alt（备选声调）只在边界区给出：一声边界区、四声边界区、前半段斜率离 RISE2_S1 很近。
-// 开着「初学者宽松判定」时，alt 正好是卡片声调也算对（和 v3i 的 ambiguous/alt 同一套机制）。
-function decideC(f){
-  const K=C_ENGINE, {range, slope, slope1, minPos, rise, relHi, startRelHi} = f;
-  const isLow = (extra=0) => relHi!=null && relHi <= K.LOW_FLAT_REL_HI + extra;
-  // ① 很平 → 一声（低平 → 半三声）
-  if(range < K.FLAT_RANGE - K.BIAS_T1)
-    return isLow() ? {tone:3, rule:'lowFlat', alt:null} : {tone:1, rule:'flat', alt:null};
-  // ② 明显下降、范围大 → 四声（从低处开始降 → 半三声；边界区有三声迹象 → 三声）
-  const fall4 = slope <= K.FALL4_SLOPE && range >= K.FALL4_RANGE && minPos >= K.FALL4_MINPOS && rise < K.FALL4_MAX_RISE;
-  if(fall4){
-    if(startRelHi!=null && startRelHi <= K.LOW_FALL_START_REL_HI) return {tone:3, rule:'lowFall', alt:null};
-    if(slope <= K.FALL4_SLOPE - K.BIAS_T4 && range >= K.FALL4_RANGE + K.BIAS_T4) return {tone:4, rule:'fall', alt:null};
-    if(rise >= K.ZONE4_RISE_SIGN || minPos <= K.ZONE4_MINPOS_SIGN) return {tone:3, rule:'fall4Zone>3', alt:4};
-    return {tone:4, rule:'fall4Zone', alt:3};
-  }
-  // ③ 一声边界区：有二/三声迹象才判二/三声，否则还是一声
-  if(range < K.FLAT_RANGE){
-    const sign = slope1 >= K.RISE2_S1 || (f.dip >= K.ZONE1_DIP_SIGN && rise >= K.ZONE1_DIP_SIGN) || isLow(K.BIAS_LOW);
-    if(!sign) return {tone:1, rule:'flatZone', alt: decide23C(f).tone};
-    const r = decide23C(f);
-    return {tone:r.tone, rule:'flatZone>'+r.rule, alt:1};
-  }
-  return decide23C(f);
-}
-// 二声 / 三声：看前半段斜率和最低点位置（不看整体斜率：单念的三声结尾也会升高）
-function decide23C(f){
-  const K=C_ENGINE, {slope, slope1, slope2, minPos, dip, rise, startRelHi} = f;
-  const near23 = Math.abs(slope1 - K.RISE2_S1) < K.BIAS_23;
-  // 前半段上升 → 二声
-  if(slope1 >= K.RISE2_S1) return {tone:2, rule:'rise1', alt: near23 ? 3 : null};
-  // 平起后升：前面几乎不降、后半段大幅上升 → 二声
-  if(dip < K.LATE2_DIP_MAX && slope2 >= K.LATE2_S2_MIN) return {tone:2, rule:'lateRise', alt:null};
-  // 从高处起、小幅下降、没回升 → 四声（不够 ② 的大降条件）
-  if(startRelHi!=null && startRelHi >= K.HIGH_START_REL_HI && slope <= K.SOFT_FALL4_SLOPE && rise < K.FALL4_MAX_RISE)
-    return {tone:4, rule:'highFall', alt:null};
-  // 前半段下降或持平、最低点在中后段 → 三声（后面没升起来 = 半三声）
-  if(minPos >= K.MINPOS3) return {tone:3, rule: rise < K.HALF3_RISE_MAX ? 'half3' : 'dip3', alt: near23 ? 2 : null};
-  // 最低点很靠前、前半段不升：后半段上升 → 二声（声母造成的开头小凹），否则三声
-  if(slope2 >= K.RISE_S2_MIN) return {tone:2, rule:'earlyDip', alt:null};
-  return {tone:3, rule:'other3', alt:null};
-}
-
-/* ============================================================
-   C2 模型引擎：tonara MLP 声调分类器的 JS 移植
-   ------------------------------------------------------------
-   出处：tonara — https://github.com/dima-xd/tonara （master 分支，2026-12-01 取得）
-     · 特征提取：lib/src/contour.dart 的 refineF0、resample、semitoneContour、toneModelInput
-     · 模型与推理：lib/src/tone_model.dart（权重 TONARA_MLP 原样复制，6 位小数，未改动）
-     · 决策偏置 decisionBias = [0, 1.0, 2.6, 0]（tool/train_model.dart），即 biasMul
-   以下移植部分沿用 tonara 的 MIT 许可：
-
-   MIT License
-
-   Copyright (c) 2026 dima-xd
-
-   Permission is hereby granted, free of charge, to any person obtaining a copy
-   of this software and associated documentation files (the "Software"), to deal
-   in the Software without restriction, including without limitation the rights
-   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-   copies of the Software, and to permit persons to whom the Software is
-   furnished to do so, subject to the following conditions:
-
-   The above copyright notice and this permission notice shall be included in all
-   copies or substantial portions of the Software.
-
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-   SOFTWARE.
-   ------------------------------------------------------------
-   和 tonara 不同的地方（输入端，模型和特征计算本身逐行一致）：
-     · 音高来自本游戏的 YIN（每个屏幕帧一次，约 43 ms 窗口），不是 tonara 的 pYIN + Viterbi（16 kHz，1024 点
-       窗口，256 点帧移）。「有声帧」= YIN 给出音高的帧，相当于 tonara 的 probability > 0.5。
-     · 音节由游戏的分音节逻辑切出（v3i 同一套），不是 tonara 的 stream()（150 ms 静音切分）。
-     · 帧间隔离 16 ms 太远时（120 Hz 屏幕）按时间重采样到 16 ms，见 C2_ENGINE.FRAME_TOL。
-   ============================================================ */
-// tonara lib/src/tone_model.dart 的 _mean/_std/_w1/_b1/_w2/_b2/_w3/_b3，原样复制（32 -> 48 -> 24 -> 4）
-const TONARA_MLP = {
-  mean: [0.540546, 0.291012, 0.127742, -0.032230, -0.192547, -0.343525, -0.486768, -0.628916, -0.729366, -0.776759, -0.775220, -0.724053, -0.618809, -0.463277, -0.257492, -0.023924, 0.239888, 0.540915, 0.837718, 1.034828, 5.317450, 0.460333, 0.494282, -0.223081, -0.020942, -0.909699, -2.645224, 3.180599, 3.674882, -0.171219, 0.249684, 30.055481],
-  std: [2.020017, 1.967408, 1.930722, 1.899617, 1.857506, 1.787592, 1.728768, 1.653467, 1.514908, 1.334629, 1.196571, 1.122820, 1.234557, 1.499129, 1.842208, 2.212112, 2.559874, 2.830754, 2.966646, 3.018109, 3.302252, 0.336028, 4.382633, 1.510214, 1.573898, 1.360044, 2.508407, 3.359862, 3.195316, 0.313043, 0.460092, 12.504181],
-  w1: [
-    [0.237180, 0.057107, -0.031641, -0.056338, 0.133096, 0.506282, 0.403955, 0.075138, -0.383351, -0.623804, -0.819989, -0.501594, 0.030508, -0.088620, -0.331727, -0.002702, 0.166875, 0.188430, 0.167323, -0.093243, -0.372014, -0.133579, -0.139767, 0.056507, -0.040892, -0.002256, 0.022034, -0.100345, -0.318071, 0.204206, 0.018786, -0.924127],
-    [0.095452, 0.050912, -0.136056, -0.121239, -0.355748, 0.174266, 0.103522, 0.135708, 0.208715, 0.161426, 0.266201, 0.342118, 0.299330, 0.165793, 0.059954, -0.336599, -0.176157, 0.104705, -0.005391, 0.099753, 0.138813, -0.135406, -0.075976, 0.089736, 0.027415, -0.109895, -0.068241, 0.211695, 0.255948, 0.031973, -0.026097, -1.240201],
-    [-0.237785, -0.142257, 0.023987, 0.021048, -0.075767, 0.259913, 0.126900, 0.181903, 0.117796, 0.377740, 0.405716, 0.355849, -0.580461, -0.688956, 0.056383, -0.132091, 0.099461, 0.304825, -0.133303, -0.152926, 0.342083, -0.185286, -0.029059, -0.058499, -0.096416, 0.466840, -0.289677, 0.524056, 0.581590, 0.377744, 0.176819, -1.144515],
-    [0.139914, 1.388052, 0.037491, -1.430766, -1.161404, -1.028153, 0.681893, 1.736032, 1.063858, 0.182059, -0.285567, -0.067437, 0.117362, -0.124230, -1.173212, -1.059668, 0.005930, 1.276699, 0.999218, -0.373274, 0.769120, -1.022716, -0.288024, 0.147358, 0.032662, 0.422282, -0.755058, 0.897892, 0.392934, 0.492056, -0.423917, 0.454762],
-    [1.223647, 0.579257, -0.340283, -0.986823, -0.432742, 0.111909, 0.364304, 0.134874, -0.196320, 0.009923, 0.703818, 0.021890, 0.358690, 0.110425, -0.372667, -0.388240, -0.070776, -0.146596, 0.130517, -0.107910, -0.698869, -0.155184, -0.660942, 0.097640, -0.053535, -0.801973, -0.173663, 0.089184, -0.781029, -1.031011, -0.134878, 0.942691],
-    [-0.304151, 0.161571, -0.251173, -0.394252, 0.220116, 0.492567, -0.196506, -0.261394, -0.093027, 0.125702, 0.531267, -0.342349, -0.935311, -1.287437, -0.133427, 0.471897, 0.339996, -0.087541, -0.640392, -0.396931, 1.458290, 0.014977, -0.178893, -0.062455, -0.276626, 0.505524, -0.956013, 1.614450, 1.489957, 0.287913, 0.126391, -0.935363],
-    [-0.924108, -0.122405, 0.265621, 0.397583, 0.180148, 0.155890, 0.217069, 0.057934, -0.313513, -0.307750, 0.150900, 0.641389, -0.229472, -0.790309, -0.021413, -0.684453, -0.668987, 0.191582, -0.272547, 0.176187, 0.694255, 2.078330, 0.544847, -0.114723, -0.182015, 0.297474, -0.596553, 0.396605, 1.130269, 1.153411, 0.633266, -1.759512],
-    [-0.052569, 0.429538, 1.293070, 2.265938, 0.997036, -0.148514, -0.379300, -1.805339, -2.097174, -1.040820, 2.445669, 1.208063, -0.639576, -0.294605, 0.197613, 0.277446, -0.474445, 0.004020, 0.570929, -0.104508, -0.934716, 0.028340, -0.091883, 0.044424, 0.317624, 0.382573, -0.600129, 0.353999, 0.412523, -0.234619, -0.014038, 1.243103],
-    [-0.412523, 0.144763, 0.152172, 0.211532, 0.114630, 0.132592, -0.052100, -0.224136, -0.467041, -0.106999, -0.233664, -0.633171, -0.896464, -0.417452, 0.897349, 0.560691, 0.676837, 0.079275, -1.094306, -0.963000, 0.956172, -0.394405, -0.485486, 0.020657, -0.246033, 1.093423, -0.289558, 0.886637, 0.227187, 0.428563, -0.802300, -1.692667],
-    [0.158387, -0.055895, 0.110098, 0.320649, 0.525044, 0.667708, 0.815138, 0.437939, -0.203366, -0.773105, -0.787478, -0.222848, 0.046023, -0.100268, -0.088615, 0.137706, 0.043970, -0.147765, 0.168872, 0.094412, -0.572097, 0.118005, 0.012440, 0.277590, -0.018620, -0.067841, 0.041657, -0.111550, -0.069709, 0.536668, 0.153509, 0.622875],
-    [0.475611, 0.625231, 0.186849, -0.108946, -0.165658, 0.108088, 0.292124, -0.295292, -0.277946, -0.105400, 0.472516, 0.586591, -0.532751, -1.390314, -0.790338, -0.619350, -0.168145, 0.406270, 0.683482, 0.161143, -0.266027, -0.426383, -0.041649, 0.089255, -0.116648, -0.581805, 0.154247, -0.036567, -0.221758, -0.292147, 0.994184, -1.135877],
-    [-0.054663, -0.281113, -0.406168, -0.155173, 0.358066, 1.435440, 1.304759, 0.544303, -0.445363, -1.152658, -1.103522, 0.097409, 0.707234, 0.414379, 0.063195, 0.034140, 0.082493, -0.066752, -0.101179, -0.068329, -0.105741, -1.121059, -0.001377, 0.132747, -0.070664, 0.202293, -0.350224, 0.065518, 0.057560, 1.218483, -0.305626, -0.472273],
-    [0.105479, 0.514582, 0.191996, -0.012550, -0.004511, -0.251410, -0.448378, -0.085561, 0.274031, 0.121283, 1.166100, 0.934231, 0.607205, 0.244198, -0.775280, -0.397679, -0.375473, -0.352421, -0.117221, 0.287384, 0.473920, -0.223559, 0.128128, 0.110192, -0.017534, -0.388132, -0.526367, 0.184148, 0.293033, -0.472207, 0.085071, 0.937503],
-    [1.199553, -0.534661, -0.317785, -0.062072, -0.148774, 0.473153, 0.107233, -0.865407, -1.660310, -0.501155, 0.136936, 0.871916, 0.336923, -0.710858, -0.424308, -0.008119, 0.488907, 0.181970, -0.047677, 0.093336, -0.809117, -0.581163, -0.407424, -0.249303, 0.052454, -1.106720, 0.549633, 0.262943, -0.407373, -1.046007, 0.631596, -1.690791],
-    [0.603475, 0.595712, 1.376989, 1.594112, 0.668397, -0.854509, -0.743121, -0.383067, 0.040669, -0.398759, 0.209730, 0.547730, 0.279877, 0.139499, -0.017413, 0.132001, -1.092345, -1.065298, 0.235271, 0.228962, 0.039601, -0.695607, -0.220173, 0.322153, -0.207911, -0.603773, -0.874622, 0.711641, 0.426433, -1.376882, 0.096737, 0.690186],
-    [0.231976, 0.542779, 0.320306, -0.081015, 0.410090, 0.423719, 0.872328, 0.581874, -0.038258, -0.485554, -0.855614, -0.123026, 1.095246, 0.392192, -0.281975, -0.495153, -0.479035, 0.083911, 0.012868, 0.284400, -1.594912, -0.738089, 0.139881, 0.333462, -0.059918, -0.385660, 0.050119, -0.950464, -0.839580, 0.569788, 0.112073, 2.187399],
-    [-0.343711, -0.374247, -0.193285, 0.084011, 0.490127, 0.548250, 0.143745, -0.280058, -0.386333, -0.374260, -0.453604, -0.675087, -0.403394, -0.238785, -0.088666, -0.437695, 0.214435, 0.496004, 0.557883, 0.583512, -1.390031, -0.702012, 0.549869, -0.040339, 0.129869, -0.371467, 1.045361, -1.125643, -0.436554, 0.476653, 0.759503, 0.093470],
-    [0.231955, 0.373815, 0.565481, 0.531406, 0.479129, 0.324005, -0.028099, -0.035314, 0.117426, 0.592365, 0.232481, -0.413209, -0.542735, -0.169027, -0.115421, -0.518934, -0.150381, -0.399367, -0.888503, -0.636682, -0.029179, -0.982850, -0.610229, 0.409395, -0.618462, 0.395309, 0.110985, 0.289927, -0.459415, -0.319211, -0.544118, -0.483399],
-    [-0.457470, -0.536223, -0.419530, -0.402511, -0.290972, -0.117211, 0.522499, 0.213702, -0.025927, 0.523633, 0.213772, -0.006012, -0.397226, 0.020222, 0.383054, 0.407562, 0.378987, 0.188110, -0.281657, -0.570415, 0.008170, 0.490850, -0.198808, -0.160534, 0.045666, 0.904931, 0.420641, 0.016824, -0.228710, 0.963576, -0.675467, 1.316035],
-    [-0.165829, 0.000758, 0.634103, 0.879895, 0.039984, -0.829130, -0.571838, -0.131192, 0.114824, -0.609136, -1.033704, -1.273541, -1.233792, -0.099514, 0.445881, 0.505094, -0.045362, 0.221680, 0.384955, -0.477815, 0.842451, 0.306281, -0.119320, -0.070580, -0.123292, 0.591382, -0.296640, 0.539995, 0.398228, -0.292137, -0.469859, 0.237934],
-    [0.131271, 0.012848, 0.180325, 0.242252, -0.099129, -0.300914, -0.212557, -0.135729, 0.571883, 0.112210, -0.143279, 0.227263, 0.221280, -0.024531, 0.016014, 0.191602, -0.189882, -0.440348, 0.002013, 0.552235, 0.050140, -0.496535, 0.289311, 0.009260, 0.029901, -0.641421, -0.392273, 0.283160, 0.734843, -0.268745, 0.634197, 0.911602],
-    [-0.100064, -0.150947, -0.108489, 0.149733, 0.097455, 0.578747, 0.441626, 0.246051, 0.048874, -0.029851, -0.004847, 0.355667, 0.448442, 0.407808, -0.057812, -0.225232, -0.278158, -0.298177, 0.104604, 0.203774, 0.057955, -0.224740, 0.117255, 0.085512, -0.047514, -0.056409, -0.359560, 0.095868, 0.256454, 0.411230, -0.096762, -0.008090],
-    [0.113778, -1.076802, -0.660423, -0.428082, -0.578239, -0.490165, -0.486073, -0.867338, -0.990850, 0.199056, -0.245187, -0.117903, 0.769028, -0.043226, 0.510743, 0.020867, 0.093203, -0.203202, 0.242811, 0.247025, -0.329373, 1.462939, 0.109506, -0.657936, 0.175194, -0.720404, 0.827141, -0.323811, -0.232326, -0.732352, 0.369587, 0.678191],
-    [0.128895, 0.276151, 0.350023, 0.213441, 0.490163, 0.512291, 0.741162, 0.039171, -0.422935, -0.510863, -0.072127, 0.291999, 0.516430, -0.189447, -0.468170, -0.541418, -0.616413, -0.148919, 0.365096, 0.578227, -0.593208, -0.898545, 0.325783, 0.230061, -0.029940, -0.627378, -0.171980, -0.533590, -0.087601, 0.542775, 0.770314, 0.359613],
-    [-0.079112, -0.000938, 0.013029, 0.422660, 0.589029, 0.407984, -0.373038, -0.280868, 0.216868, 0.073311, -0.878529, -1.321653, -0.986487, 0.622312, 0.567430, 0.839091, 0.448909, -0.033574, -0.113061, -0.197501, -0.480937, -0.450625, -0.113906, 0.107584, -0.016208, 0.341059, 0.014985, 0.104542, -0.077345, -0.296637, -0.603434, -0.029932],
-    [-0.313460, -0.033569, 0.276856, 0.560561, 0.478414, 0.099128, 0.029814, 0.465865, 0.496854, 0.289035, -0.065142, -0.285261, -0.315472, -0.270138, -0.615138, -0.502180, -0.293221, -0.129684, 0.109014, 0.165530, -1.095589, 0.027879, 0.260091, 0.335610, -0.185052, 0.064235, 0.318760, -0.882484, -0.671155, 0.393429, 0.337629, 0.443262],
-    [-0.545959, -0.196071, 0.406981, 0.890397, 0.160113, 0.425132, 0.060217, -0.060228, 0.348570, 0.303935, -0.267574, 0.401369, 0.303390, 0.293881, 0.158121, -0.670332, -0.547325, -0.007311, -0.038377, 0.159383, 0.395094, 0.165225, 0.430671, 0.261763, -0.046976, 0.263675, -0.318814, 0.292743, 0.822404, 0.571379, 0.068529, -1.419869],
-    [0.575326, 0.131218, 0.146218, -0.289090, -0.460735, -0.310843, -0.310630, -0.362038, -0.412549, 0.397233, 0.079535, 0.454567, 0.557511, 0.196065, 0.444718, 0.127389, 0.176208, -0.315252, -0.568077, -0.420484, 0.237287, -0.591807, -0.435457, -0.152365, -0.049191, 0.024102, -0.214987, 0.750445, 0.223106, -0.747993, -0.514460, -0.980947],
-    [-0.289487, -0.147607, -0.019502, 0.203599, 0.169033, -0.080988, -0.037045, 0.379328, 0.341740, 0.392993, 0.543870, 0.455734, 0.586603, 0.355942, -0.025942, -0.340117, -0.592951, -0.409145, 0.015228, -0.059525, -0.552918, -0.403898, 0.049081, 0.097718, -0.086862, 0.225706, -0.027058, -0.696586, -0.559935, 0.270433, -0.201654, 0.791040],
-    [0.127793, -0.222470, -0.332187, 0.367366, 0.472605, 0.348596, 0.323314, 0.347908, -0.001838, -0.592471, -1.655185, -0.678373, 1.037835, 1.884745, 1.183938, 0.509539, 0.088380, -0.346779, -1.826909, -0.566855, 0.279898, -0.509473, -0.430805, 0.134680, -0.234500, 0.450822, 0.224618, 0.240512, -0.310201, 0.124497, -1.628257, 0.103488],
-    [0.028953, 0.707941, -0.364795, -0.302997, 0.393924, -0.260791, -0.997527, 0.142001, 0.905314, 0.832783, 0.444143, -0.761533, -0.690053, 0.844979, 0.392486, 0.218358, -0.308366, -0.301008, 0.111524, 0.144450, 0.719313, 0.586103, 0.064764, 0.066272, 0.069298, -0.133212, -0.539422, 0.461838, 0.686122, -0.980613, -0.281965, 1.079471],
-    [0.520072, -0.075465, -0.182966, -0.447933, -0.433920, -0.354806, -0.330714, -0.229371, -0.318523, 0.099481, 0.479683, -0.543164, -0.263578, -0.212626, 0.739338, 0.540667, 0.340279, 0.295478, 0.193793, -0.468086, -1.110436, 0.709172, -0.531874, -0.242106, 0.199709, 0.140699, 0.459156, -0.466404, -1.267432, -0.845371, -0.367987, 0.782260],
-    [0.850713, 0.360969, 0.700380, 1.530412, 0.253561, -0.975026, -0.289105, 0.159759, 0.035683, -1.147090, -1.203559, 0.282791, 0.574698, 0.400176, 0.374864, 0.630715, -1.338551, -1.352203, -0.826661, -0.702003, 2.299377, -0.753559, -0.794535, 0.281122, -0.631512, -0.110926, -1.392751, 1.604632, 0.545746, -1.165948, -1.029609, 2.940817],
-    [0.372774, 0.773974, -0.051433, -0.544620, 0.229771, 0.072074, -0.487128, -0.273993, -0.141662, -0.487121, -0.009264, -0.435292, -0.452654, -0.972288, -0.831804, 0.018843, 0.351876, 0.349428, -0.160221, -0.486407, 0.892253, 0.347709, -0.531637, -0.051402, -0.257796, -0.038557, -0.465283, 1.095654, 0.508935, -0.876757, 0.029618, -1.877761],
-    [0.118542, 0.059869, 0.518551, 0.520777, -0.056345, 0.051079, -0.028322, -0.341656, 0.201552, -0.301619, -0.366291, 0.128637, 0.168101, -0.305845, -0.145822, 0.243591, 0.079840, -0.328566, -0.004135, 0.561326, -0.202729, -1.082397, 0.344262, 0.088542, 0.017297, -0.609433, -0.005571, -0.149902, 0.297484, -0.149770, 0.788229, 0.906255],
-    [0.119433, -0.005262, -0.127377, -0.014734, -0.014940, -0.053682, -0.010216, 0.257167, 0.170514, 0.281125, 0.215557, -0.068744, -0.123689, -0.090522, -0.119083, -0.112929, -0.245541, -0.059943, 0.192912, 0.128032, -0.437133, 0.022553, 0.054307, 0.112203, -0.098030, -0.241263, 0.058330, -0.576079, -0.526799, -0.177601, 0.195552, 0.416567],
-    [-0.669908, -1.031653, -0.344674, 0.041886, 0.169348, 0.062011, -0.041391, -0.509452, -0.856886, -0.441894, -0.435738, -0.170247, 0.019639, -0.168512, 0.338045, 0.388198, 0.339303, -0.070479, -0.201315, 0.087396, 0.151010, 0.476025, 0.349404, -0.478611, 0.020242, 0.145646, 0.292881, -0.363891, 0.230218, 0.784728, 0.285184, 0.533539],
-    [0.235465, 0.123535, 0.039084, -0.099877, -0.113055, 0.096503, 0.141507, 0.006802, 0.032504, 0.081252, 0.189934, 0.084247, -0.106738, -0.252845, -0.325221, -0.225862, 0.064888, 0.066903, -0.055629, -0.080977, 0.007576, -0.205770, -0.153949, 0.052212, -0.067539, -0.146931, 0.144604, -0.032415, -0.094955, -0.039608, 0.168568, 0.250324],
-    [-0.095281, 0.322447, 0.401078, 0.560417, -0.235855, -0.256562, -0.538579, -0.178742, 0.157966, 0.188920, -0.051491, 0.750121, 0.719052, 0.586688, -0.205957, -0.266989, 0.162701, -0.250314, -0.263818, -0.063877, 0.526855, -0.282186, 0.089388, 0.021558, -0.034917, 0.119829, -0.647167, 0.725215, 0.756014, -0.280946, -0.223126, -1.661624],
-    [-0.042505, 0.018182, -0.103901, -0.478830, -0.579036, -0.673289, 0.524775, 1.365936, 1.364895, 1.037168, -0.104333, -0.670291, -0.045120, 0.276565, -0.744548, -0.215814, 0.200393, 0.082559, 0.240433, 0.223522, 0.003197, -1.024504, 0.113037, 0.204603, -0.027799, -0.155342, -0.167208, 0.139937, 0.408082, 0.526537, 0.068821, 0.953773],
-    [0.036860, 0.230817, 0.224573, 0.101261, 0.159926, 0.222446, 0.036681, 0.078163, 0.225700, 0.360357, -0.054971, -0.058473, -0.070064, 0.007654, -0.068393, -0.540146, -0.284237, -0.215298, -0.369221, -0.151191, -0.035876, -0.245842, -0.040252, 0.157006, -0.304786, 0.089960, -0.110515, 0.051132, 0.010758, 0.023975, -0.192772, -0.204281],
-    [-0.064433, 0.050104, 0.328341, 0.261231, 0.024943, -0.045131, -0.381884, -0.208734, 0.014443, 0.103785, 0.652579, 0.442756, 0.086731, -0.063697, -0.347437, -0.469632, 0.039240, 0.022903, 0.043681, 0.128612, 0.030935, 0.453200, 0.025741, -0.008216, 0.024462, -0.012209, -0.194235, 0.319760, 0.463507, -0.273552, 0.155693, -0.631676],
-    [0.066675, 0.188141, 0.171971, 0.247067, -0.078891, -0.244257, 0.069965, 0.281416, -0.195816, 0.098259, 1.141181, 0.574939, -0.466087, -0.461405, -0.480987, -0.487836, 0.043915, 0.877661, 0.376380, -0.250164, -0.692455, -0.782027, -0.239690, 0.089368, 0.124052, 0.315754, -0.304822, -0.467808, -0.765986, -0.014369, -0.060940, 0.084107],
-    [-0.146855, -0.319728, -0.025760, 0.170314, 0.004174, 0.623395, 0.261388, 0.079350, 0.203104, 0.467416, -0.153721, 0.776410, 0.447473, 0.666813, 0.350183, -1.233753, -0.768698, -0.256597, -0.142253, -0.012409, 0.542400, 0.342599, 0.051677, 0.152604, -0.273674, 0.172670, -0.890308, 0.911155, 1.152165, 0.549386, -0.367716, -2.390680],
-    [-0.560508, -0.530665, -0.020768, -0.226055, 0.067162, -0.108666, -0.061910, -0.201664, -0.263885, -0.528701, -0.509687, -0.595052, -0.353041, -0.059491, 0.330629, 0.008964, 0.489979, 0.743029, 0.202912, 0.125748, -1.283376, 0.496410, 0.365642, -0.298761, 0.164465, 0.239078, 1.347279, -1.051692, -0.612642, 0.497571, 0.185129, 0.723465],
-    [0.284649, -0.686846, -0.569406, -0.724757, -0.816384, -0.859722, -0.172150, -0.115338, -0.089449, 0.789431, 0.130821, -0.028154, 0.030541, -0.215849, 0.646667, 1.064099, 0.877800, 0.199200, -0.664221, -0.436549, -0.374374, -0.760113, -0.411986, -0.381334, 0.158106, 0.247854, 1.205879, 0.219585, -0.260478, -0.312804, -0.460940, 0.053302],
-    [0.343839, 0.221485, 0.161763, 0.225478, 0.143000, 0.017929, 0.084314, 0.230914, 0.328924, 0.320369, 0.022033, -0.293308, -0.399359, -0.444687, -0.456733, -0.113441, 0.014784, -0.111657, -0.239202, -0.181339, -0.521295, -0.611951, -0.269105, 0.264631, -0.263730, -0.094004, 0.415241, -0.419272, -0.804975, -0.264015, 0.033874, 0.395684],
-    [-0.870024, -0.110025, 0.873613, 1.546347, 0.091821, 0.035165, -0.857783, -0.603310, 0.918991, 0.854871, 0.752657, 1.137448, 0.701756, 0.532531, -0.080049, -0.769778, -1.017751, -0.998353, 0.114661, 1.075418, -0.081177, 0.601180, 1.133270, 0.240519, 0.053606, -0.567700, -1.048565, -0.703947, 0.851282, 0.098169, 0.867928, -0.875379],
-  ],
-  b1: [-0.648448, -1.157841, -0.663881, -0.652380, 0.396851, -2.167018, -1.770101, -0.623812, -1.677259, -0.339431, -1.392963, -0.510381, -0.696900, -1.221402, -0.412345, 0.759076, -0.910687, -2.256639, -1.883027, -1.849792, -0.311137, -0.891728, -3.067152, 0.787077, 0.273458, -1.859552, -1.383254, -1.958199, -1.381421, -1.093717, -0.291624, -0.641170, -2.691138, -1.478691, -0.342729, -0.477766, -2.739469, -0.627005, -1.976290, 0.042081, -0.752655, -0.687917, -0.056252, -1.840579, -1.970474, -2.942742, -1.019895, -2.119979],
-  w2: [
-    [0.630209, -0.053464, 0.032228, -0.073385, -0.454675, 0.276330, -0.226716, -0.125405, 0.742653, -0.619365, 0.040355, 0.153506, 0.009298, 0.135621, -1.036473, 0.210285, 0.491550, 0.262267, -0.466881, 0.300538, -0.241397, -0.100843, -0.150658, -0.003806, 0.728131, 0.062701, -0.293941, -0.256428, -0.242624, -0.228289, -0.298960, -0.113021, -0.551518, -0.349408, -0.364928, 0.031044, 0.320884, -0.144436, -0.091282, -0.871448, -0.178804, -0.337965, 0.375866, -0.461120, -0.010618, -0.882155, 0.481488, -0.911787],
-    [-0.177330, 0.034839, -0.322980, -0.516770, 0.610438, -0.451739, -0.263936, -0.368449, 0.375346, -0.231001, 0.043419, -0.937758, -0.440973, 0.771038, -0.282999, 0.910985, -0.153292, -0.233642, 0.606108, -0.726389, 0.025596, -0.187511, 0.436175, 0.137648, -0.695723, -0.565843, -0.648468, 0.629650, -0.120536, 0.266410, -0.529755, 0.907756, -1.132620, -0.719679, -0.146060, -0.165866, -0.339131, 0.027545, -0.104223, 0.104149, -0.260430, -0.487680, -0.531420, -0.439409, -0.190471, 0.171878, -0.130659, -0.732404],
-    [-0.720242, -0.463783, -0.306587, -0.134693, 0.261756, -0.028004, -0.033261, -0.567348, 0.041171, -0.276350, -0.258821, -0.029995, -0.086368, -0.359129, -0.547898, 0.645970, 0.231957, -0.480226, 0.389996, -0.106061, -0.392294, 0.107135, -0.333775, 0.464646, -0.554095, -0.064961, -0.270010, -0.321824, 0.322626, -0.037020, -0.234733, 0.147964, -0.180453, -0.009975, -0.332934, 0.078766, -0.055052, -0.025539, -0.280825, 0.342313, -0.373543, -0.215793, 0.098361, -1.071599, -0.061043, -0.505602, -0.116779, -0.089396],
-    [-0.692371, -0.065012, -0.468865, 0.283640, 0.909773, -0.168236, -0.668125, -0.428183, -0.667748, -0.380103, -0.210963, -0.036312, -0.062226, 0.001769, 0.303739, 0.250733, -0.251406, -0.438943, -0.149367, 0.000058, -0.463092, -0.048026, -0.545524, 0.068712, -0.268146, -0.153254, -0.019506, -0.225070, 0.403635, -0.172985, 0.026408, -0.035268, 0.349805, -0.060146, -0.387129, 0.228772, -0.256964, 0.032076, -0.553067, 0.202965, -0.151126, -0.347164, 0.399036, -0.665218, -0.359843, -0.378060, 0.051278, 0.415336],
-    [-0.458544, -0.093204, -0.606470, 0.784477, -1.114533, 0.307707, -0.308221, 0.246010, -0.609035, 0.457554, -0.619604, -0.133445, 0.304044, 0.089510, 0.147041, 0.683717, -0.764810, -1.315674, 0.045405, 0.306445, 0.635325, -0.097989, 0.114134, 0.198202, -0.791319, -0.200375, -0.679425, 0.531436, 0.326248, -0.191647, -0.002523, -1.361135, 1.132207, -0.375945, 0.502832, -0.104013, 0.202209, -0.335671, 0.882870, 0.325309, -0.441696, 0.073155, -0.206716, -0.651543, -1.196153, -0.359782, -0.535648, 0.206370],
-    [-0.172446, 0.219046, -0.165447, -0.469948, 0.336215, -0.439657, -0.424041, 0.412437, -0.104073, 0.252967, 0.266275, -0.305336, -0.394291, 0.549008, 0.526425, 0.429778, 0.302322, 0.199828, -0.255218, -0.780028, 0.124137, -0.468077, -0.707500, 0.172215, -0.130383, -0.969831, -0.363618, -0.019170, -0.701419, -1.104697, -0.762798, -0.048098, -0.947786, -0.172300, 0.418902, -0.441540, -0.615903, 0.072072, -0.865007, 0.788678, 0.062275, -0.266379, -0.609537, -0.454208, 0.579719, 0.867191, -0.234897, -0.807611],
-    [-0.947398, -0.720094, -0.614591, -0.368742, 0.383340, -0.003984, -0.068070, -1.030919, -0.209051, -0.593632, -0.183806, 0.121799, -0.102824, -0.547559, -0.907874, 1.114030, 0.548890, -0.676995, 0.303093, -0.030968, -0.312665, 0.096711, -0.058750, 0.730708, -0.683225, -0.111790, -0.716141, -0.499757, 0.411309, -0.347962, -0.241077, 0.286906, -0.336464, -0.068291, -0.347263, 0.292950, 0.052183, -0.077481, -0.404545, 0.244268, -0.472121, -0.370977, 0.295802, -1.577869, 0.255294, -1.043415, -0.045156, -0.235966],
-    [0.036886, 0.133844, 0.038423, -0.951985, -0.512724, 0.568091, -0.434506, -0.416344, 0.460486, -0.250646, 0.558022, 0.116856, -0.038668, 0.439057, -0.468511, -0.899658, -1.269018, 0.574057, 0.355427, 0.318136, -0.408265, 0.055925, -0.424966, -0.793244, 0.270497, -0.013282, -0.300638, 0.669235, 0.620611, 1.047820, -0.758246, -0.743910, -0.407697, 0.279729, -0.372195, -0.105952, -0.152653, 0.070941, 0.589887, -0.503090, 0.199752, -0.397227, 0.528244, 0.126180, -0.691048, 0.165561, 0.331031, -0.430329],
-    [-0.039069, -0.223616, -0.113185, -0.465317, 0.739535, -0.737980, 0.124722, -0.082713, 0.098987, -0.076899, -0.484622, -0.855917, -0.213303, 0.561669, -0.933026, 1.397282, -0.035904, -0.128253, 0.570254, 0.597199, 0.071642, -0.330916, 0.308746, 0.018020, -0.190410, -0.308404, -0.292964, 0.385664, -0.222544, -1.037154, 0.095870, 0.217534, -1.639274, -1.407821, 0.037360, -0.106552, 0.406955, 0.040892, -0.121541, -0.021714, -0.081433, -0.296322, -0.727742, -0.356374, 0.203342, 0.325223, -0.158971, -0.736648],
-    [-0.257212, 0.137174, 0.208033, -0.381728, -0.887196, 0.919358, 0.378432, -0.717101, 0.428680, -0.054163, 0.630152, -0.194472, -0.504291, 0.456315, -0.574463, -0.112523, -1.214143, -0.031348, 0.631862, -0.097982, -0.471853, -0.055628, -0.931438, -0.365351, 0.155603, 0.101735, 0.254841, 0.108634, 0.419361, 0.617576, -0.705898, -1.005197, -0.413244, 0.328304, -0.509511, -0.116897, -0.503101, -0.100867, 0.073569, -0.516436, -0.091974, -0.242376, 0.352863, 0.041643, -0.637304, 0.145477, 0.032620, 0.267242],
-    [0.109568, -0.245696, -0.023000, -0.107329, -0.277123, 0.645291, 0.473223, -0.825166, -0.182381, -0.877549, 0.326952, -0.007752, -0.136638, 0.165213, 0.333191, 0.530639, 0.303817, 0.319651, 0.279557, -0.903578, -0.758807, -0.003131, -0.096673, 0.707673, -1.055507, 0.299242, 0.047029, -0.075013, 0.022263, 0.085673, 0.042456, 0.211357, 0.751898, 0.288858, -0.788748, 0.089228, -0.000209, 0.169983, -0.628429, -0.439241, 0.256981, -0.156549, 0.259536, 0.049700, 0.165163, -0.636413, 0.224627, -0.296138],
-    [0.056564, -0.396589, -0.200716, 0.659108, 0.346214, -0.606233, -0.133362, -0.200739, -0.907311, -0.206258, -0.315190, -0.258067, 0.612445, -0.997045, -0.087877, 0.797613, -0.753537, 0.304716, -0.700449, -0.011244, 0.120339, 0.001550, -0.317256, -0.087467, 0.380439, 0.786434, -0.640242, -0.706361, 0.001738, -0.608041, 0.196804, 0.122339, -0.874168, -0.829155, -0.785596, 0.369992, -0.563229, 0.024756, -0.297410, 0.848493, 0.184293, -0.118605, 0.214898, -0.517860, -0.078791, 0.427643, 0.493150, -0.251157],
-    [-0.058681, -0.261829, 0.454588, -0.515849, -0.152711, 1.034985, -0.284745, -1.076662, 0.463078, -0.295967, 0.348540, -0.028036, -0.144022, -0.154304, -0.717308, -0.602249, -0.069908, 1.120907, -0.587247, -0.688092, -0.822260, -0.202675, -0.486132, -0.720941, -0.704960, -0.967426, 0.090311, 0.388050, -0.765650, 1.096535, -0.314133, -0.860457, -0.382698, 0.316690, -0.777590, -0.450195, -0.249896, 0.156124, -0.012150, -0.708175, 0.335967, 0.086105, -0.463032, 0.372304, -0.145902, -0.178743, 0.135308, -1.245222],
-    [-0.010160, 0.157666, -0.462289, -0.406227, -0.411858, -0.219093, -0.148268, 0.918636, -1.352143, 0.221129, -0.359195, 0.465234, -0.142266, 0.474783, 0.637067, 0.408079, -1.275057, -1.224674, -0.156653, 0.102762, 0.446126, 0.019050, -0.471076, 0.041894, 0.208743, -0.220662, -0.338689, -0.212184, -0.404755, -0.565805, -0.114012, -0.295739, 0.483001, -0.870070, 0.580614, 0.066441, -0.462208, -0.280071, 0.132521, 0.650454, -0.493316, -0.124958, 0.556969, -0.497568, -1.142511, -0.874941, -0.207098, -0.122331],
-    [-0.402722, -0.015254, -0.276614, 0.724883, 0.598313, -0.309704, -1.018225, 0.467824, -0.591816, -0.241987, 0.701007, -0.983884, 0.189410, 0.688718, -0.037139, -0.146663, 0.623109, -0.676634, -0.216328, -0.371906, -1.182249, -0.160859, -1.428501, 0.339102, -0.363823, -0.791771, -0.303010, 0.806350, 0.047642, 1.114182, 0.009698, 0.569752, -0.526173, -0.510883, -0.861712, -0.090691, -0.687627, 0.147828, -0.409375, 0.840719, -0.197440, 0.329259, 0.349355, -0.364454, 0.359080, -0.153814, -0.591095, 0.152939],
-    [-0.406487, -0.579950, -0.174379, 0.055966, 0.166701, -0.690238, -0.242929, -0.088048, -0.151545, -0.466008, 0.883162, -0.546843, -0.353997, 0.483765, -0.394634, -0.337792, 0.184946, -0.144414, 0.006295, -0.739448, 0.679400, -0.057670, -0.084543, 1.109983, -0.973305, 0.023182, -1.066209, -0.752446, 0.014094, -0.090512, -0.842403, -1.395426, -1.194941, -0.418620, 0.909238, 0.078880, 0.272706, 0.176613, -0.378727, 0.629232, -0.084251, 0.068579, -0.790992, -0.213368, -0.369241, -0.543391, -0.185453, -0.593845],
-    [-0.157228, -0.020352, 0.085904, -0.213354, 0.369543, -0.401761, -0.752848, 0.277710, -0.448725, -0.076061, 0.178837, 0.137210, 0.279494, -0.200753, -0.213303, -0.005806, 0.398142, -0.085449, -0.028882, 0.180593, 0.146743, 0.035508, 0.067743, 0.046191, 0.267169, -0.000646, 0.106044, -0.389020, 0.002030, -0.582438, 0.119552, -0.266691, -0.645555, -0.084108, 0.185658, -0.081178, 0.031583, 0.084654, 0.071586, 0.368548, 0.161588, 0.031722, -0.240853, -0.153448, 0.137104, 0.466607, -0.031684, 0.149296],
-    [0.692197, -0.596211, -0.440928, 0.020671, 0.494644, -1.248701, -0.433981, 0.681643, -0.456953, 0.513811, 0.639505, 0.997843, 0.165882, -0.092600, 0.933299, 1.011847, -0.190893, 0.060173, -0.110814, -1.307048, -0.168103, -0.155733, -1.162517, 1.100783, 0.215819, -0.565955, -0.642845, -0.326510, -1.285579, 0.013280, -0.088805, -1.206547, -1.455206, -0.168495, 0.006849, -0.294572, -0.640526, -0.018287, -0.597376, 0.248571, 0.010474, -0.026897, -0.678129, -0.499413, -0.988791, -0.487823, 0.057653, -1.359563],
-    [0.433799, 0.249456, -0.239443, -0.647035, -0.240506, 0.128627, -1.363003, -1.183215, -0.088624, -0.663458, 0.360572, 0.003272, -0.737918, 0.646175, -0.627909, 0.252682, -0.483774, 0.141826, 0.320581, 0.127572, -0.481180, -0.389298, -1.057188, -0.139440, 0.588911, 0.213606, -0.223998, 0.534142, -0.451735, 0.734695, -0.024069, 0.104590, 0.010804, -0.343435, -0.325264, 0.069117, -0.472686, -0.051937, 0.477759, -1.618060, 0.082388, -0.175046, 0.309995, 0.061348, -0.606584, -0.513474, 0.122752, 0.012341],
-    [-0.330193, -0.137645, 0.161541, -0.583710, -0.514183, -0.329300, -0.155172, 1.262189, -0.818652, 0.067375, 0.007735, -0.470276, -0.120838, 0.024173, 0.615737, -0.407229, -1.114249, -0.604395, -0.177335, 0.617248, 0.289089, -0.048820, -0.271257, 0.036882, 0.263115, -0.300090, -0.241113, -0.825118, -0.245510, 0.264339, -0.161631, 0.653594, 0.411764, -0.554628, 0.256817, -0.012935, -0.526944, -0.196417, -0.377458, 0.011091, -0.238783, 0.227535, 0.627726, -0.443470, -0.678768, 0.556406, -0.065479, -0.141943],
-    [-0.165604, -0.081002, -0.200219, -0.797572, 0.313651, -0.786519, 0.697434, 0.053948, -0.240047, 0.052179, 0.055003, -1.286239, -0.164783, 0.677871, -1.003999, 0.462074, 0.058587, -0.050451, 0.251575, 1.199355, -0.348078, -0.402449, 0.553572, 0.073384, 0.154260, -0.184659, -0.043348, -0.115543, -0.052620, -1.583492, -1.127499, 0.136312, -1.182586, -1.276658, -0.339330, -0.025736, 0.747075, 0.050661, -0.174242, -0.139961, 0.020501, -0.159732, -0.654959, -0.507135, 0.301511, 0.282581, -0.039812, -0.782647],
-    [0.107552, 0.310709, -0.204270, 0.311534, 0.438317, -0.202929, -1.530067, 1.852799, -0.313996, 0.524956, 0.478164, -0.068325, 0.755323, 0.442984, 0.166774, 0.035245, -0.111606, -1.516538, -0.841498, -1.408540, -0.635718, 0.033632, -1.381542, 0.887439, -0.959905, -0.908448, 0.363127, 0.445339, -0.715344, -0.863107, 0.104988, -0.222897, -1.414127, -1.233772, -0.395661, -0.371316, -0.685033, 0.106947, -0.057929, 0.008083, -0.395374, 0.012650, -0.013215, 0.338922, -0.641666, -0.785750, -1.003639, -0.082019],
-    [0.304603, -0.111196, -0.199825, -0.020675, -0.122249, -0.046334, -0.179380, 0.041507, -0.121501, 0.045445, 0.111985, 0.005629, 0.173593, -0.431299, 0.206631, 0.331679, -0.497865, 0.120194, -0.272061, -0.138483, 0.320279, -0.057602, -0.008884, 0.334309, 0.033261, -0.363542, -0.217029, -0.080013, -0.186162, 0.057697, -0.080973, -0.320746, -0.237596, -0.144870, -0.037247, 0.009661, 0.044974, -0.120212, -0.136713, 0.161548, -0.091534, -0.071463, -0.142204, -0.266868, -0.400060, 0.155305, 0.179274, -0.253314],
-    [-0.124858, 0.305694, 0.228893, -0.574778, 0.198800, 0.605260, 1.021062, -1.017190, -0.222260, 0.154543, 0.888074, -0.595455, -1.012138, 0.606580, -0.019773, -0.414039, -1.251035, -0.699556, 0.610803, -0.829666, -0.645138, 0.015471, -1.475286, -0.045086, -0.704655, -0.283793, 0.445098, -0.154461, -0.020830, 0.236363, -0.910202, -0.067144, -0.636139, 0.926175, -0.333992, -0.149176, -0.325495, -0.123199, -0.303947, -0.342437, -0.015676, 0.365086, -0.202919, 0.729171, -0.581901, 0.989319, -1.077149, 0.018250],
-  ],
-  b2: [-0.193775, 0.669313, -0.142830, 0.292492, -1.203231, 1.415627, -0.204255, -0.993885, -1.020391, -0.311535, -1.043286, 0.766685, -0.905125, -0.399165, 0.919191, 0.789494, 0.261584, 0.637115, -0.372530, -0.161816, -0.626362, 0.358721, 0.060565, 0.329022],
-  w3: [
-    [-0.195433, 0.077544, 0.807230, 0.910942, -0.146323, -0.475127, 1.068406, -0.455700, -0.077127, -0.018401, 0.220069, 0.295609, -0.114376, -0.310631, 0.235375, -0.177197, -0.245725, -0.469895, -0.339067, -0.310830, 0.024452, -0.167157, -0.175158, -0.214600],
-    [0.044762, 0.825412, -0.035169, -0.450809, -0.445137, 1.127002, 0.037288, 0.288476, 0.872054, -0.311340, -0.537956, -0.706391, -0.172428, -0.354028, -1.052689, 0.848971, 0.470782, -0.647297, -0.647105, -0.220391, 0.770021, -0.590192, -0.242019, -0.903528],
-    [-0.535807, -0.001134, -0.554927, -0.031981, 0.726784, -0.010177, -0.980027, -0.453289, -0.523987, -0.200335, -0.155895, 0.752659, -0.099931, 0.500516, 0.819088, -0.506184, 0.514136, 1.186642, 0.358470, 0.670267, -0.637216, 1.208373, 0.265271, 0.108709],
-    [0.673307, -0.909513, -0.224421, -0.418339, -0.135658, -0.641905, -0.128877, 0.629758, -0.261441, 0.517397, 0.467281, -0.356016, 0.391797, 0.153253, 0.002887, -0.177778, -0.739678, -0.077995, 0.639037, -0.141677, -0.149803, -0.432375, 0.161931, 1.022783],
-  ],
-  b3: [-2.911871, -0.688206, 2.784292, 0.815786],
-};
-const TONARA_BIAS_MUL = [1.000000, 2.718282, 13.463738, 1.000000];   // tone_model.dart: exp(decisionBias)
-
-// contour.dart _median：偶数个时取中间两个的平均
-function tnMedian(xs){ const s=[...xs].sort((a,b)=>a-b), n=s.length; return n%2 ? s[n>>1] : (s[n/2-1]+s[n/2])/2; }
-// contour.dart refineF0：八度修正（向中位数折回）→ 3 点中值滤波（两端保留）→ 两端各裁 1 帧；不足 5 帧原样返回
-function tnRefineF0(f0){
-  if(f0.length < 5) return f0;
-  const med = tnMedian(f0);
-  const rep = f0.map(v=>{ let x=v; while(x>0 && x<0.6*med) x*=2; while(x>1.7*med) x/=2; return x; });
-  const sm = [rep[0]];
-  for(let i=1;i<rep.length-1;i++) sm.push(tnMedian([rep[i-1], rep[i], rep[i+1]]));
-  sm.push(rep[rep.length-1]);
-  return sm.slice(1, sm.length-1);
-}
-// contour.dart resample：按下标线性插值到 n 点
-function tnResample(c, n=20){
-  if(n<=0) return [];
-  if(!c.length) return new Array(n).fill(0);
-  if(c.length===1) return new Array(n).fill(c[0]);
-  const out=new Array(n).fill(0), step=(c.length-1)/(n-1);
-  for(let i=0;i<n;i++){ const pos=i*step, lo=Math.floor(pos), hi=Math.min(lo+1, c.length-1), fr=pos-lo; out[i]=c[lo]*(1-fr)+c[hi]*fr; }
-  return out;
-}
-// contour.dart semitoneContour：先重采样 Hz，再按（正值的）平均值换算成半音
-function tnSemitoneContour(hz, n=20){
-  const r=tnResample(hz, n);
-  if(!r.length) return r;
-  let mean=0, valid=0; for(const f of r) if(f>0){ mean+=f; valid++; }
-  if(!valid) return new Array(n).fill(0);
-  mean/=valid;
-  return r.map(f=> f>0 ? 12*(Math.log(f/mean)/Math.LN2) : 0);
-}
-// contour.dart toneModelInput：20 点半音曲线 + 12 个汇总特征 = 32 维
-function tnToneModelInput(hz, n=20){
-  const voicedLen = hz.length;
-  const st = tnSemitoneContour(hz, n);
-  if(st.length < 2) return new Array(n+12).fill(0);
-  let lo=st[0], hi=st[0], loIdx=0;
-  for(let i=0;i<st.length;i++){ if(st[i]<lo){ lo=st[i]; loIdx=i; } if(st[i]>hi) hi=st[i]; }
-  const last=st.length-1, mid=Math.floor(st.length/2);
-  const mean=(a,b)=>{ let s=0; for(let i=a;i<b;i++) s+=st[i]; return s/(b-a); };
-  let chordDevSum=0, chordDevMin=0;
-  for(let i=0;i<st.length;i++){ const chord=st[0]+(st[last]-st[0])*(i/last), dev=st[i]-chord; chordDevSum+=dev; if(dev<chordDevMin) chordDevMin=dev; }
-  const clamp=(v,a,b)=>Math.min(b, Math.max(a, v));
-  const third = clamp(Math.floor(st.length/3), 1, st.length-1);
-  const slope=(a,b)=>(st[b-1]-st[a]) / clamp(b-1-a, 1, 1<<30);
-  const firstThird=slope(0, third+1), lastThird=slope(st.length-third-1, st.length);
-  return [...st,
-    hi-lo,                     // 半音范围
-    loIdx/last,                // 最低点位置
-    st[last]-st[0],            // 净变化
-    mean(0, mid),              // 前半段平均
-    mean(mid, st.length),      // 后半段平均
-    chordDevSum/st.length,     // 平均偏离弦线（负 = 凹 = 三声）
-    chordDevMin,               // 最深凹陷
-    st[0]-lo,                  // 降到最低点
-    st[last]-lo,               // 从最低点回升
-    firstThird,                // 前三分之一斜率
-    lastThird,                 // 后三分之一斜率
-    voicedLen];                // 时长代理（帧数）
-}
-// tone_model.dart predictTone：标准化 → ReLU(48) → ReLU(24) → softmax(4) → 乘偏置取最大；置信度 = 未加偏置的概率
-function tnPredict(f0){
-  const M=TONARA_MLP, raw=tnToneModelInput(f0);
-  const x=raw.map((v,i)=>(v-M.mean[i])/M.std[i]);
-  const a1=M.w1.map((row,h)=>{ let s=M.b1[h]; for(let i=0;i<x.length;i++) s+=row[i]*x[i]; return s>0?s:0; });
-  const a2=M.w2.map((row,j)=>{ let s=M.b2[j]; for(let h=0;h<a1.length;h++) s+=row[h]*a1[h]; return s>0?s:0; });
-  const z3=M.w3.map((row,o)=>{ let s=M.b3[o]; for(let j=0;j<a2.length;j++) s+=row[j]*a2[j]; return s; });
-  const mx=Math.max(...z3); let sum=0;
-  const p=z3.map(z=>{ const e=Math.exp(z-mx); sum+=e; return e; }).map(e=>e/sum);
-  const biased=p.map((v,o)=>v*TONARA_BIAS_MUL[o]);
-  let best=0; for(let o=1;o<4;o++) if(biased[o]>biased[best]) best=o;
-  return {tone:best+1, conf:p[best], p, biased, input:raw};
-}
-// 游戏的一个音节（原始帧 {t, st, ...}）→ C2 结果 {tone, conf, p, alt} 或 {tone:null, reason}
-function classifyC2(all){
-  const K=C2_ENGINE;
-  // tonara voicedF0：只取有声帧（YIN 给出音高的帧），按顺序拼起来（不按时间插值）
-  const V = (all||[]).filter(p=>p.st!=null);
-  if(!V.length) return {tone:null, reason:'noVoicing'};
-  let hz = V.map(p=>55*Math.pow(2, p.st/12));
-  // 帧间隔离 tonara 的 16 ms 太远（120 Hz 屏幕等）：按时间重采样到 16 ms 一帧
-  const dts=[]; for(let i=1;i<all.length;i++) dts.push(all[i].t-all[i-1].t);
-  const dt = dts.length ? tnMedian(dts) : K.TONARA_HOP_MS;
-  let resampled=false;
-  if(Math.abs(dt-K.TONARA_HOP_MS)/K.TONARA_HOP_MS > K.FRAME_TOL && hz.length>=2){
-    const n16=Math.max(2, Math.round(hz.length*dt/K.TONARA_HOP_MS));
-    hz = tnResample(hz, n16); resampled=true;
-  }
-  const f0 = tnRefineF0(hz);
-  const avg = f0.reduce((a,b)=>a+b,0)/f0.length;
-  if(avg < K.MIN_HZ || avg > K.MAX_HZ) return {tone:null, reason:'outOfRange', avgHz:avg};
-  const r = tnPredict(f0);
-  // 第二名（偏置后得分）接近第一名时记为 alt（给「初学者宽松判定」用）
-  let alt=null, second=-1;
-  for(let o=0;o<4;o++) if(o!==r.tone-1 && (second<0 || r.biased[o]>r.biased[second])) second=o;
-  if(second>=0 && r.biased[second] >= K.ALT_RATIO*r.biased[r.tone-1]) alt=second+1;
-  return {tone:r.tone, conf:r.conf, p:r.p, alt, frames:f0.length, dtMs:dt, resampled, input:r.input};
-}
-
 /* ---------- Live pitch plot ---------- */
 const pc=document.getElementById('pitch'), px=pc.getContext('2d');
 function sizePitch(){ const d=devicePixelRatio||1; pc.width=pc.clientWidth*d; pc.height=pc.clientHeight*d; px.setTransform(d,0,0,d,0,0); }
@@ -1886,18 +1469,130 @@ function renderDet(){
   const extra = info ? L().info(Math.round(info.dur), info.range.toFixed(1))
               : (source==='key' ? L().srcKey : L().srcBtn);
   detInfo.innerHTML = `${T.icon} ${L().action[tone]}<br>${extra}`;
-  renderCmp(info);
 }
-// C: both recognizers' raw calls for the last syllable ("v3i 2 · C 3 (dip3)"); the one the game used is bold
-function renderCmp(info){
-  const el=document.getElementById('detCmp');
-  if(!info || !info.v3i || !info.C || !info.C2){ el.textContent=''; return; }
-  const nm = t => t==null ? '—' : `<span style="color:${TONES[t].color}">${t}</span>`;
-  const b = (k, s) => info.engine===k ? `<b>${s}</b>` : s;
-  el.innerHTML = b('v3i', `v3i ${nm(info.v3i.tone)}`) + ' · ' +
-                 b('C', `C1 ${nm(info.C.tone)}`) + ` <small>(${info.C.rule || info.C.reason})</small> · ` +
-                 b('C2', `C2 ${nm(info.C2.tone)}`) + ` <small>(${info.C2.tone!=null ? Math.round(info.C2.conf*100)+'%' : info.C2.reason})</small>`;
+/* ============================================================
+   v3i10: C1 引擎声调判定（和 index.C1.html 完全相同；参数见脚本顶部 C_ENGINE）
+   只作为第二意见：secondOpinionC() 用它决定要不要把 v3i 的一声改判成二声。
+   输入：一个音节的原始帧 {t, st, rms, clar}（st = 比 55 Hz 高多少半音，无音高为 null）
+   输出：{tone, rule, alt, curve, feats} 或 {tone:null, reason}（帧太少，不判）
+   ============================================================ */
+function classifyC(all){
+  const K=C_ENGINE;
+  if(!all || !all.length) return {tone:null, reason:'empty'};
+  // 1a. 只保留有声帧：有音高、清晰度够、音量够
+  const peakRms = Math.max(...all.map(p=>p.rms ?? 0));
+  let fr = all.filter(p=>p.st!=null && (p.clar==null || p.clar>=K.MIN_CLARITY) && (p.rms ?? 1) >= peakRms*K.MIN_RMS_REL)
+              .map(p=>({t:p.t, hz:55*Math.pow(2, p.st/12)}));
+  const voicedN = fr.length;
+  if(fr.length < K.MIN_FRAMES) return {tone:null, reason:'fewFrames', voiced:voicedN};
+  // 1b. 倍频/半频修正：从最接近中位数的帧出发，向两边走；和相邻（已修正）帧之比约 2 或 0.5 就折回
+  const hz = fr.map(p=>p.hz), med0 = median(hz);
+  let anchor=0; hz.forEach((x,i)=>{ if(Math.abs(x-med0)<Math.abs(hz[anchor]-med0)) anchor=i; });
+  const fold = (x, ref) => {
+    const r = x/ref;
+    if(r>=K.OCT_RATIO_MIN && r<=K.OCT_RATIO_MAX) return x/2;
+    if(r<=1/K.OCT_RATIO_MIN && r>=1/K.OCT_RATIO_MAX) return x*2;
+    return x;
+  };
+  for(let i=anchor+1;i<hz.length;i++) hz[i]=fold(hz[i], hz[i-1]);
+  for(let i=anchor-1;i>=0;i--)        hz[i]=fold(hz[i], hz[i+1]);
+  // 1c. 中值滤波去毛刺
+  const hw = Math.floor(K.MEDIAN_WIN/2);
+  let sm = hz.map((_,i)=>median(hz.slice(Math.max(0,i-hw), i+hw+1)));
+  let ts = fr.map(p=>p.t);
+  // 1d. 裁掉开头/结尾不稳定的帧（剩下的帧不够时少裁一些）
+  let h=K.TRIM_HEAD, tl=K.TRIM_TAIL;
+  while(sm.length-h-tl < K.MIN_FRAMES && (h>0 || tl>0)){ if(tl>=h && tl>0) tl--; else h--; }
+  sm = sm.slice(h, sm.length-tl); ts = ts.slice(h, ts.length-tl);
+  const dur = ts[ts.length-1] - ts[0] + 16;
+  if(sm.length < K.MIN_FRAMES || dur < K.MIN_DUR_MS) return {tone:null, reason:'short', voiced:voicedN, dur};
+  // 2a. Hz → 相对半音（参考 = 中位数）
+  const refHz = median(sm);
+  const semi = sm.map(f=>12*Math.log2(f/refHz));
+  // 2b. 按时间线性插值重采样成 N 点（中间丢掉的帧自然被插值补上）
+  const N=K.N_POINTS, curve=[];
+  for(let j=0;j<N;j++){
+    const t = ts[0] + (ts[ts.length-1]-ts[0])*j/(N-1);
+    let i=0; while(i<ts.length-2 && ts[i+1]<t) i++;
+    const span = ts[i+1]-ts[i], u = span>0 ? Math.min(1, Math.max(0, (t-ts[i])/span)) : 0;
+    curve.push(semi[i] + (semi[i+1]-semi[i])*u);
+  }
+  // 3. 特征
+  const feats = cFeatures(curve, dur, refHz);
+  feats.voiced = voicedN; feats.frames = all.length;
+  const d = decideC(feats);
+  return {...d, curve, feats};
 }
+// 一段点的线性回归斜率，x 归一化到 0~1 → 数值 = 回归直线在这一段上的总变化量（半音）
+function cSlope(pts){
+  const n=pts.length; if(n<2) return 0;
+  let sx=0, sy=0, sxx=0, sxy=0;
+  pts.forEach((y,i)=>{ const x=i/(n-1); sx+=x; sy+=y; sxx+=x*x; sxy+=x*y; });
+  const den = n*sxx - sx*sx;
+  return den ? (n*sxy - sx*sy)/den : 0;
+}
+function cFeatures(c, dur, refHz){
+  const N=c.length, half=Math.floor(N/2);
+  let mi=0, xi=0; c.forEach((y,i)=>{ if(y<c[mi]) mi=i; if(y>c[xi]) xi=i; });
+  const hi = hiLevel();                       // 玩家一声高度（比 55 Hz 高多少半音），未知为 null
+  const refSt = 12*Math.log2(refHz/55);       // 参考频率换成同一刻度
+  return {
+    slope:  cSlope(c),                      // 整体斜率
+    slope1: cSlope(c.slice(0, half)),       // 前半段斜率
+    slope2: cSlope(c.slice(half)),          // 后半段斜率
+    minPos: mi/(N-1),                         // 最低点位置 0~1
+    maxPos: xi/(N-1),                         // 最高点位置 0~1
+    range:  c[xi]-c[mi],                      // 音高范围（半音）
+    dur,                                      // 有效时长（毫秒）
+    dip:    c[0]-c[mi],                       // 开头到最低点下降了多少
+    rise:   c[N-1]-c[mi],                     // 最低点到结尾回升了多少
+    refHz,                                    // 参考频率（中位数，Hz）
+    relHi:      hi!=null ? refSt - hi : null,          // 整体（中位数）相对一声高度
+    startRelHi: hi!=null ? refSt + c[0] - hi : null,   // 起点相对一声高度
+  };
+}
+// 判定规则（和 C1 相同）
+function decideC(f){
+  const K=C_ENGINE, {range, slope, slope1, minPos, rise, relHi, startRelHi} = f;
+  const isLow = (extra=0) => relHi!=null && relHi <= K.LOW_FLAT_REL_HI + extra;
+  // ① 很平 → 一声（低平 → 半三声）
+  if(range < K.FLAT_RANGE - K.BIAS_T1)
+    return isLow() ? {tone:3, rule:'lowFlat', alt:null} : {tone:1, rule:'flat', alt:null};
+  // ② 明显下降、范围大 → 四声（从低处开始降 → 半三声；边界区有三声迹象 → 三声）
+  const fall4 = slope <= K.FALL4_SLOPE && range >= K.FALL4_RANGE && minPos >= K.FALL4_MINPOS && rise < K.FALL4_MAX_RISE;
+  if(fall4){
+    if(startRelHi!=null && startRelHi <= K.LOW_FALL_START_REL_HI) return {tone:3, rule:'lowFall', alt:null};
+    if(slope <= K.FALL4_SLOPE - K.BIAS_T4 && range >= K.FALL4_RANGE + K.BIAS_T4) return {tone:4, rule:'fall', alt:null};
+    if(rise >= K.ZONE4_RISE_SIGN || minPos <= K.ZONE4_MINPOS_SIGN) return {tone:3, rule:'fall4Zone>3', alt:4};
+    return {tone:4, rule:'fall4Zone', alt:3};
+  }
+  // ③ 一声边界区：有二/三声迹象才判二/三声，否则还是一声
+  if(range < K.FLAT_RANGE){
+    const sign = slope1 >= K.RISE2_S1 || (f.dip >= K.ZONE1_DIP_SIGN && rise >= K.ZONE1_DIP_SIGN) || isLow(K.BIAS_LOW);
+    if(!sign) return {tone:1, rule:'flatZone', alt: decide23C(f).tone};
+    const r = decide23C(f);
+    return {tone:r.tone, rule:'flatZone>'+r.rule, alt:1};
+  }
+  return decide23C(f);
+}
+// 二声 / 三声：看前半段斜率和最低点位置（不看整体斜率：单念的三声结尾也会升高）
+function decide23C(f){
+  const K=C_ENGINE, {slope, slope1, slope2, minPos, dip, rise, startRelHi} = f;
+  const near23 = Math.abs(slope1 - K.RISE2_S1) < K.BIAS_23;
+  // 前半段上升 → 二声
+  if(slope1 >= K.RISE2_S1) return {tone:2, rule:'rise1', alt: near23 ? 3 : null};
+  // 平起后升：前面几乎不降、后半段大幅上升 → 二声
+  if(dip < K.LATE2_DIP_MAX && slope2 >= K.LATE2_S2_MIN) return {tone:2, rule:'lateRise', alt:null};
+  // 从高处起、小幅下降、没回升 → 四声（不够 ② 的大降条件）
+  if(startRelHi!=null && startRelHi >= K.HIGH_START_REL_HI && slope <= K.SOFT_FALL4_SLOPE && rise < K.FALL4_MAX_RISE)
+    return {tone:4, rule:'highFall', alt:null};
+  // 前半段下降或持平、最低点在中后段 → 三声（后面没升起来 = 半三声）
+  if(minPos >= K.MINPOS3) return {tone:3, rule: rise < K.HALF3_RISE_MAX ? 'half3' : 'dip3', alt: near23 ? 2 : null};
+  // 最低点很靠前、前半段不升：后半段上升 → 二声（声母造成的开头小凹），否则三声
+  if(slope2 >= K.RISE_S2_MIN) return {tone:2, rule:'earlyDip', alt:null};
+  return {tone:3, rule:'other3', alt:null};
+}
+
 function applyTone(tone, source, info){
   // The card this answer is for: the one in reading range, or, read early, the one the bar previews
   // ("Next:": the next card is not lit yet, or the current one was already answered).
