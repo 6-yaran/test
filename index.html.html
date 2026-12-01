@@ -43,6 +43,9 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 
 #app{max-width:520px;margin:0 auto;height:100%;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:14px;padding:16px 20px 8px;min-height:64px}
+.back{flex:none;display:inline-flex;align-items:center;gap:2px;border:2px solid var(--line);border-bottom-width:3px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:500;line-height:1;padding:8px 12px 8px 8px;border-radius:12px;cursor:pointer}
+.back svg{width:20px;height:20px}
+.back:active{transform:translateY(1px);border-bottom-width:2px}
 .bar{flex:1;height:14px;border-radius:99px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ok);transition:width .4s ease}
 .seal{width:44px;height:44px;border-radius:7px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;line-height:1;text-align:center;transform:rotate(-6deg);visibility:hidden}
@@ -58,7 +61,6 @@ main.enter{animation:in .28s ease}
 h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:balance}
 .note{color:var(--muted);margin:6px 0 0}
 
-/* radical card */
 .rad-card{position:relative;width:200px;height:200px;margin:4px auto 16px;border-radius:28px;background:var(--surface);border:2px solid var(--line)}
 .rad-card .pic,.rad-card .glyph{position:absolute;inset:0;display:grid;place-items:center}
 .rad-card .pic svg{width:72%;height:72%}
@@ -70,19 +72,18 @@ h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:
 .rad-name{text-align:center;font-size:28px;font-weight:700;margin:0}
 .center{text-align:center}
 
-/* big character card */
 .char-card{width:180px;margin:0 auto 22px;padding:18px 0 14px;border-radius:24px;background:var(--surface);border:2px solid var(--line);text-align:center}
 .char-card .hz{font-size:108px;line-height:1.1;display:block}
 .decomp{font-size:18px;color:var(--muted);min-height:1.6em;margin-top:4px}
 .decomp .hz{display:inline;font-size:20px}
 .pron{font-size:22px;font-weight:700;margin-top:4px}
 
-/* options */
 .opts{display:grid;gap:12px}
 .opt{width:100%;padding:16px;border-radius:16px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;font-size:18px;cursor:pointer;text-align:center}
 .opt:hover:not(:disabled){border-color:var(--line-2)}
 .opt:active:not(:disabled){transform:translateY(2px);border-bottom-width:2px}
 .opt:disabled{cursor:default}
+.opt.hzo{font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif;font-weight:600;font-size:34px;padding:8px}
 .is-ok{background:var(--okbg)!important;border-color:var(--ok)!important;color:var(--ok)}
 .is-bad{background:var(--badbg)!important;border-color:var(--bad)!important;color:var(--bad)}
 .is-miss{border-color:var(--ok)!important;border-style:dashed!important}
@@ -103,8 +104,17 @@ h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:
 .family{display:flex;justify-content:center;gap:10px;margin:18px 0 6px}
 .family span{width:58px;height:58px;display:grid;place-items:center;border-radius:14px;background:var(--surface);border:2px solid var(--line);font-size:32px}
 .listen{margin:10px auto 0;display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:99px;border:2px solid var(--line);background:var(--surface);cursor:pointer;font-size:15px}
+.pyline{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 0}
+.pyline .listen{margin:0}
 
-/* footer */
+.eq{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 22px;flex-wrap:wrap}
+.eq .part{display:grid;justify-items:center;background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:6px 12px 8px;min-width:64px}
+.eq .part .hz{font-size:40px;line-height:1.15}
+.eq .part small{color:var(--muted);font-size:13px}
+.eq .op{font-size:24px;color:var(--muted)}
+.eq .res{border-color:var(--seal)}
+.eq .res .hz{font-size:60px}
+
 .foot{padding:16px 20px 20px;border-top:2px solid transparent;min-height:96px}
 .foot.ok{background:var(--okbg);border-color:var(--ok)}
 .foot.bad{background:var(--badbg);border-color:var(--bad)}
@@ -119,18 +129,24 @@ h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:
 .btn.btn-bad{background:var(--bad);box-shadow:0 4px 0 color-mix(in srgb,var(--bad) 70%,#000)}
 .btn:disabled{background:var(--line);color:var(--muted);box-shadow:none;cursor:default;transform:none}
 
-/* big stamp */
 .stamp{position:fixed;left:50%;top:40%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:14px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;text-align:center;line-height:1;z-index:20;pointer-events:none;box-shadow:inset 0 0 0 6px var(--seal),inset 0 0 0 9px var(--seal-ink);animation:stamp 1.15s ease forwards}
 .stamp b{display:block;font-size:64px;font-weight:700}
 .stamp small{display:block;font-size:18px;margin-top:6px}
 @keyframes stamp{0%{opacity:0;transform:rotate(-10deg) scale(2.2)}18%{opacity:1;transform:rotate(-10deg) scale(1)}75%{opacity:1;transform:rotate(-10deg) scale(1)}100%{opacity:0;transform:rotate(-10deg) scale(1)}}
 
-/* home + end */
-.hero{text-align:center;padding-top:24px}
+.hero{text-align:center;padding-top:16px}
 .hero h1{font-size:30px;margin:0 0 6px}
-.hero p{color:var(--muted);margin:0 auto 26px;max-width:32ch}
-.radrow{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
-.radrow span{width:70px;height:70px;border-radius:18px;display:grid;place-items:center;font-size:44px;background:var(--surface);border:2px solid var(--line)}
+.hero p{color:var(--muted);margin:0 auto 20px;max-width:32ch}
+.lessons{display:grid;gap:12px;margin-top:8px}
+.sec{font-size:15px;color:var(--muted);font-weight:700;margin:22px 4px 2px;text-align:left}
+.lesson{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:18px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;cursor:pointer;text-align:left}
+.lesson:hover{border-color:var(--line-2)}
+.lesson:active{transform:translateY(2px);border-bottom-width:2px}
+.lesson .gl{font-size:26px;white-space:nowrap;display:flex;gap:4px}
+.lesson .tx{min-width:0}
+.lesson .tx b{display:block;font-size:16px}
+.lesson .tx small{display:block;color:var(--muted);font-size:13px}
+.lesson .best{margin-left:auto;flex:none;font-size:13px;font-weight:700;color:var(--ok);background:var(--okbg);padding:4px 10px;border-radius:99px}
 .done-seal{width:120px;height:120px;margin:16px auto 18px;border-radius:14px;background:var(--seal);color:var(--seal-ink);display:grid;place-items:center;font-size:72px;transform:rotate(-8deg);box-shadow:inset 0 0 0 5px var(--seal),inset 0 0 0 8px var(--seal-ink)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 24px}
 .stats div{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:12px 6px;text-align:center}
@@ -147,22 +163,6 @@ h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:
   .rad-card.reveal .pic{opacity:.22}
   .rad-card.reveal .glyph{opacity:1}
 }
-
-.lessons{display:grid;gap:12px;margin-top:8px}
-.lesson{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:18px;background:var(--surface);border:2px solid var(--line);border-bottom-width:4px;cursor:pointer;text-align:left}
-.lesson:hover{border-color:var(--line-2)}
-.lesson:active{transform:translateY(2px);border-bottom-width:2px}
-.lesson .gl{font-size:26px;white-space:nowrap;display:flex;gap:4px}
-.lesson .tx{min-width:0}
-.lesson .tx b{display:block;font-size:16px}
-.lesson .tx small{display:block;color:var(--muted);font-size:13px}
-.lesson .best{margin-left:auto;flex:none;font-size:13px;font-weight:700;color:var(--ok);background:var(--okbg);padding:4px 10px;border-radius:99px}
-.hero{text-align:center;padding-top:16px}
-.hero p{margin-bottom:20px}
-.back{flex:none;display:inline-flex;align-items:center;gap:2px;border:2px solid var(--line);border-bottom-width:3px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:500;line-height:1;padding:8px 12px 8px 8px;border-radius:12px;cursor:pointer}
-.back svg{width:20px;height:20px}
-.back:active{transform:translateY(1px);border-bottom-width:2px}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -176,6 +176,7 @@ h2.q{font-size:21px;line-height:1.4;font-weight:700;margin:8px 0 20px;text-wrap:
 const P={
  drop:(x,y,s=1)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0-18c8 12 13 19 13 26a13 13 0 0 1-26 0c0-7 5-14 13-26z" fill="#7CC4F2" stroke="#2F7FC1" stroke-width="3"/>`
 };
+const sticks=n=>`<svg viewBox="0 0 120 120">${Array.from({length:n},(_,i)=>`<rect x="20" y="${54-(n-1)*14+i*28}" width="80" height="12" rx="6" fill="#C98B4E" stroke="#8B5E3C" stroke-width="3"/>`).join('')}</svg>`;
 const SVG={
  fire:'<svg viewBox="0 0 120 120"><path d="M60 10C71 34 93 46 89 76c-2 22-17 33-29 33-15 0-30-11-28-33 2-18 14-25 16-41 8 10 10 18 8 28 8-8 10-28 4-53z" fill="#F08A3C"/><path d="M60 60c8 12 14 20 10 32-3 9-17 9-20 0-3-10 5-16 10-32z" fill="#FFD166"/></svg>',
  ice:'<svg viewBox="0 0 120 120"><rect x="30" y="16" width="42" height="42" rx="9" fill="#BEE3FA" stroke="#2F7FC1" stroke-width="3" transform="rotate(-12 51 37)"/><rect x="42" y="64" width="42" height="42" rx="9" fill="#BEE3FA" stroke="#2F7FC1" stroke-width="3" transform="rotate(10 63 85)"/><path d="M38 28l10-2M50 76l10 2" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
@@ -192,10 +193,23 @@ const SVG={
  grass:'<svg viewBox="0 0 120 120"><g fill="#6DB35A" stroke="#3E7A30" stroke-width="3" stroke-linejoin="round"><path d="M30 108c-4-30 2-60 14-80 0 26 2 54 6 80z"/><path d="M50 108c2-34 12-62 30-82-8 28-12 56-14 82z"/><path d="M72 108c4-24 14-44 30-56-10 20-14 38-16 56z"/></g><path d="M18 108h84" stroke="#3E7A30" stroke-width="4" stroke-linecap="round"/></svg>',
  heart:'<svg viewBox="0 0 120 120"><path d="M60 104C22 78 12 58 14 42c2-16 16-26 30-24 8 1 13 6 16 12 3-6 8-11 16-12 14-2 28 8 30 24 2 16-8 36-46 62z" fill="#E86A6A" stroke="#9E3434" stroke-width="3" stroke-linejoin="round"/></svg>',
  bowl:'<svg viewBox="0 0 120 120"><path d="M30 26l58 26M38 18l52 30" stroke="#8B5E3C" stroke-width="5" stroke-linecap="round"/><path d="M26 64c0-18 68-18 68 0z" fill="#FFF8EC" stroke="#B9A98F" stroke-width="3"/><path d="M14 64h92c-2 24-20 40-46 40S16 88 14 64z" fill="#F2A93B" stroke="#B0731A" stroke-width="3" stroke-linejoin="round"/></svg>',
- roof:'<svg viewBox="0 0 120 120"><path d="M10 56L60 16l50 40" fill="none" stroke="#7E55BE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 52v54h68V52" fill="#F3ECFD" stroke="#7E55BE" stroke-width="3"/><rect x="50" y="72" width="20" height="34" fill="#C9B4EE" stroke="#7E55BE" stroke-width="3"/></svg>'
+ roof:'<svg viewBox="0 0 120 120"><path d="M10 56L60 16l50 40" fill="none" stroke="#7E55BE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 52v54h68V52" fill="#F3ECFD" stroke="#7E55BE" stroke-width="3"/><rect x="50" y="72" width="20" height="34" fill="#C9B4EE" stroke="#7E55BE" stroke-width="3"/></svg>',
+ moon:'<svg viewBox="0 0 120 120"><path d="M74 14a46 46 0 1 0 0 92 38 38 0 1 1 0-92z" fill="#FFD166" stroke="#C9971B" stroke-width="3"/></svg>',
+ mountain:'<svg viewBox="0 0 120 120"><path d="M8 104L36 52l14 22 16-48 16 40 12-14 18 52z" fill="#8BB77A" stroke="#3E7A30" stroke-width="3" stroke-linejoin="round"/></svg>',
+ rain:`<svg viewBox="0 0 120 120"><path d="M30 60a18 18 0 0 1 6-35 24 24 0 0 1 44-2 18 18 0 0 1 12 37z" fill="#C9D6E0" stroke="#6F7984" stroke-width="3"/>${P.drop(36,90,.6)}${P.drop(60,102,.6)}${P.drop(84,90,.6)}</svg>`,
+ field:'<svg viewBox="0 0 120 120"><rect x="16" y="16" width="88" height="88" rx="6" fill="#C9E3A5" stroke="#6B8E23" stroke-width="4"/><path d="M60 16v88M16 60h88" stroke="#6B8E23" stroke-width="4"/></svg>',
+ big:'<svg viewBox="0 0 120 120"><circle cx="60" cy="24" r="13" fill="#F2B880" stroke="#9A5B2A" stroke-width="3"/><g stroke="#B0731A" stroke-width="8" stroke-linecap="round" fill="none"><path d="M60 40v36M18 52h84M60 76l-30 34M60 76l30 34"/></g></svg>',
+ child:'<svg viewBox="0 0 120 120"><circle cx="60" cy="34" r="20" fill="#F2B880" stroke="#9A5B2A" stroke-width="3"/><g stroke="#6FA8DC" stroke-width="9" stroke-linecap="round" fill="none"><path d="M60 56v40M60 66l-26-16M60 66l26-16"/></g><path d="M48 96h24" stroke="#6FA8DC" stroke-width="9" stroke-linecap="round"/></svg>',
+ eye:'<svg viewBox="0 0 120 120"><path d="M10 60c20-30 80-30 100 0-20 30-80 30-100 0z" fill="#fff" stroke="#3A4746" stroke-width="3"/><circle cx="60" cy="60" r="16" fill="#47863A"/><circle cx="60" cy="60" r="7" fill="#1D2B2A"/></svg>',
+ ear:'<svg viewBox="0 0 120 120"><path d="M74 16c-26-6-44 12-44 36 0 14 8 20 12 28 4 10 0 22 14 24 12 2 18-8 18-16 0-10 14-18 16-34 2-18-6-34-16-38z" fill="#F2B880" stroke="#9A5B2A" stroke-width="3"/><path d="M68 38c-12-2-20 6-20 16 0 8 8 10 12 6" stroke="#9A5B2A" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+ one:sticks(1), two:sticks(2), three:sticks(3),
+ ten:'<svg viewBox="0 0 120 120"><rect x="16" y="54" width="88" height="12" rx="6" fill="#C98B4E" stroke="#8B5E3C" stroke-width="3"/><rect x="54" y="16" width="12" height="88" rx="6" fill="#C98B4E" stroke="#8B5E3C" stroke-width="3"/></svg>',
+ up:'<svg viewBox="0 0 120 120"><path d="M16 88h88" stroke="#6F7984" stroke-width="6" stroke-linecap="round"/><path d="M60 74V22M42 40l18-18 18 18" stroke="#D2502A" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ down:'<svg viewBox="0 0 120 120"><path d="M16 32h88" stroke="#6F7984" stroke-width="6" stroke-linecap="round"/><path d="M60 46v52M42 80l18 18 18-18" stroke="#D2502A" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ middle:'<svg viewBox="0 0 120 120"><rect x="22" y="44" width="76" height="40" rx="6" fill="#F3ECFD" stroke="#7E55BE" stroke-width="3"/><path d="M60 14v96" stroke="#D2502A" stroke-width="6" stroke-linecap="round"/><path d="M62 14l24 9-24 9z" fill="#D2502A"/></svg>',
+ small:'<svg viewBox="0 0 120 120"><g fill="#9AA3AD" stroke="#5F6872" stroke-width="3"><circle cx="60" cy="40" r="9"/><circle cx="36" cy="80" r="9"/><circle cx="84" cy="80" r="9"/></g></svg>'
 };
 
-/* radicals: glyph, meaning, color, illustration, note, chars [hanzi, meaning, rest] */
 const R={
  '火':{m:'불',c:'red',svg:'fire',note:'불꽃이 타오르는 모양이에요. 왼쪽에 붙을 때는 폭이 좁아져요.',ch:[['灯','등불','丁'],['炒','볶다','少'],['烤','굽다','考']]},
  '冫':{m:'얼음',c:'blue',svg:'ice',note:'얼음 두 조각이에요. 물(氵)보다 점이 하나 적어요.',ch:[['冰','얼음','水'],['冷','춥다','令'],['凉','시원하다','京']]},
@@ -214,7 +228,6 @@ const R={
  '饣':{m:'음식',c:'gold',svg:'bowl',note:'食(먹을 식)이 왼쪽에 붙을 때 간단해진 모양이에요.',ch:[['饭','밥','反'],['饿','배고프다','我'],['饺','만두','交']]},
  '宀':{m:'지붕',c:'violet',svg:'roof',note:'집의 지붕 모양이에요. 글자 맨 위를 덮어요.',ch:[['家','집','豕'],['室','방','至'],['安','편안하다','女']]}
 };
-/* sound families */
 const F={
  '青':{p:'qīng',m:'푸르다',ch:[['晴','qíng','날이 맑다','日','해'],['请','qǐng','부탁하다','讠','말'],['清','qīng','물이 맑다','氵','물']],more:['情']},
  '方':{p:'fāng',m:'네모',ch:[['房','fáng','방','户','문'],['放','fàng','놓다','攵','손동작'],['访','fǎng','방문하다','讠','말']],more:[]},
@@ -222,15 +235,51 @@ const F={
  '包':{p:'bāo',m:'싸다',ch:[['饱','bǎo','배부르다','饣','음식'],['抱','bào','안다','扌','손'],['跑','pǎo','달리다','足','발']],more:[]}
 };
 const LESSONS=[
- {id:'l1',title:'불, 얼음, 쇠, 나무',rads:['火','冫','钅','木'],fam:'青'},
- {id:'l2',title:'물, 말, 해, 입',rads:['氵','讠','日','口'],fam:'方'},
- {id:'l3',title:'사람, 여자, 손, 발',rads:['亻','女','扌','足'],fam:'马'},
- {id:'l4',title:'풀, 마음, 음식, 지붕',rads:['艹','忄','饣','宀'],fam:'包'}
+ {id:'l1',label:'부수 1',title:'불, 얼음, 쇠, 나무',rads:['火','冫','钅','木'],fam:'青'},
+ {id:'l2',label:'부수 2',title:'물, 말, 해, 입',rads:['氵','讠','日','口'],fam:'方'},
+ {id:'l3',label:'부수 3',title:'사람, 여자, 손, 발',rads:['亻','女','扌','足'],fam:'马'},
+ {id:'l4',label:'부수 4',title:'풀, 마음, 음식, 지붕',rads:['艹','忄','饣','宀'],fam:'包'}
 ];
+const B={
+ '日':{m:'해',p:'rì',svg:'sun',note:'둥근 해 모양이 네모난 글자가 됐어요.'},
+ '月':{m:'달',p:'yuè',svg:'moon',note:'초승달 모양이에요.'},
+ '山':{m:'산',p:'shān',svg:'mountain',note:'봉우리 세 개가 솟은 산이에요.'},
+ '水':{m:'물',p:'shuǐ',svg:'water',note:'가운데 물줄기와 양옆으로 튀는 물방울이에요.'},
+ '火':{m:'불',p:'huǒ',svg:'fire',note:'타오르는 불꽃 모양이에요.'},
+ '木':{m:'나무',p:'mù',svg:'wood',note:'위는 가지, 아래는 뿌리인 나무예요.'},
+ '雨':{m:'비',p:'yǔ',svg:'rain',note:'하늘 아래로 빗방울이 떨어지는 모양이에요.'},
+ '田':{m:'밭',p:'tián',svg:'field',note:'밭을 네 칸으로 나눈 모양이에요.'},
+ '人':{m:'사람',p:'rén',svg:'person',note:'옆에서 본, 걸어가는 사람이에요.'},
+ '大':{m:'크다',p:'dà',svg:'big',note:'사람이 팔다리를 크게 벌린 모양이에요.'},
+ '女':{m:'여자',p:'nǚ',svg:'woman',note:'무릎 꿇고 앉은 여자의 모습이에요.'},
+ '子':{m:'아이',p:'zǐ',svg:'child',note:'팔을 벌린 아기 모습이에요.'},
+ '口':{m:'입',p:'kǒu',svg:'mouth',note:'벌린 입 모양이에요.'},
+ '目':{m:'눈',p:'mù',svg:'eye',note:'눈을 세로로 세워 놓은 모양이에요.'},
+ '耳':{m:'귀',p:'ěr',svg:'ear',note:'귀의 모양에서 왔어요.'},
+ '手':{m:'손',p:'shǒu',svg:'hand',note:'손가락을 편 손이에요.'},
+ '一':{m:'하나',p:'yī',svg:'one',note:'막대기 하나예요.'},
+ '二':{m:'둘',p:'èr',svg:'two',note:'막대기 둘이에요.'},
+ '三':{m:'셋',p:'sān',svg:'three',note:'막대기 셋이에요.'},
+ '十':{m:'열',p:'shí',svg:'ten',note:'열을 나타내는 십자 모양이에요.'},
+ '上':{m:'위',p:'shàng',svg:'up',note:'기준선 위에 표시를 한 모양이에요.'},
+ '下':{m:'아래',p:'xià',svg:'down',note:'기준선 아래에 표시를 한 모양이에요.'},
+ '中':{m:'가운데',p:'zhōng',svg:'middle',note:'가운데를 꿰뚫은 깃대 모양이에요.'},
+ '小':{m:'작다',p:'xiǎo',svg:'small',note:'작은 알갱이 세 개예요.'}
+};
+const BL=[
+ {id:'b1',label:'기본 1',title:'자연',chars:['日','月','山','水','火','木','雨','田'],comp:[['明',['日','月'],'밝다','míng','해와 달이 함께 비추니 밝아요.'],['林',['木','木'],'숲','lín','나무 두 그루가 모이면 숲이에요.'],['森',['木','木','木'],'울창한 숲','sēn','나무 세 그루면 더 깊은 숲이에요.']]},
+ {id:'b2',label:'기본 2',title:'사람과 몸',chars:['人','大','女','子','口','目','耳','手'],comp:[['休',['人','木'],'쉬다','xiū','사람이 나무에 기대어 쉬어요.'],['好',['女','子'],'좋다','hǎo','엄마와 아이가 함께 있으면 좋아요.'],['从',['人','人'],'따르다','cóng','사람 뒤를 사람이 따라가요.']]},
+ {id:'b3',label:'기본 3',title:'숫자와 방향',chars:['一','二','三','十','上','下','中','小'],comp:[['天',['一','大'],'하늘','tiān','팔 벌린 사람(大) 머리 위가 하늘이에요.'],['尖',['小','大'],'뾰족하다','jiān','아래는 크고 위는 작으니 뾰족해요.'],['卡',['上','下'],'끼다','kǎ','위로도 아래로도 못 가고 끼었어요.']]}
+];
+const ALL=[...BL,...LESSONS];
+const findL=id=>ALL.find(l=>l.id===id);
+
 const C={};Object.entries(R).forEach(([g,r])=>r.ch.forEach(([h,m,p])=>C[h]={m,r:g,p}));
 const RAD_MEANS=Object.values(R).map(r=>r.m);
 const ALL_PY=[].concat(...Object.values(F).map(f=>f.ch.map(c=>c[1])));
-const DISTRACT=['새','문','사과','셔츠','구름','별','침대','키가 크다','책','고양이','눈','모자','우산','시계','개','작다','노래하다'];
+const DISTRACT=['새','문','사과','셔츠','구름','별','침대','키가 크다','책','고양이','모자','우산','시계','개','노래하다','바람','신발'];
+const meaningOf=h=>(C[h]||B[h]).m;
+function uniqPairs(hs,n){const out=[],seen=new Set();for(const h of hs){const m=meaningOf(h);if(seen.has(m))continue;seen.add(m);out.push([h,m]);if(out.length===n)break}return out}
 
 const $=s=>document.querySelector(s);
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -253,18 +302,34 @@ function buildLesson(L){
  st.push({t:'sound',f:L.fam},...F[L.fam].ch.map((_,i)=>({t:'pinyin',f:L.fam,i})));
  return st;
 }
+function buildBasic(L){
+ const st=[],cs=L.chars,seen=[];
+ for(const g of [cs.slice(0,4),cs.slice(4)]){
+  const [a,b,c,d]=g;
+  seen.push(a,b);const s1=seen.slice();
+  st.push({t:'bintro',c:a},{t:'bintro',c:b},{t:'bpic',c:a,set:s1,all:cs},{t:'bmean',c:b,set:cs});
+  seen.push(c,d);const s2=seen.slice();
+  st.push({t:'bintro',c:c},{t:'bintro',c:d},{t:'bchar',c:c,set:s2,all:cs},{t:'bpic',c:d,set:s2,all:cs},
+   {t:'bmean',c:a,set:cs},{t:'bchar',c:b,set:s2,all:cs},
+   {t:'match',plain:true,pairs:g.map(h=>[h,B[h].m])});
+ }
+ st.push({t:'match',plain:true,pairs:pick(cs,4).map(h=>[h,B[h].m])});
+ st.push({t:'cintro'},...L.comp.map((_,i)=>({t:'comp',L:L.id,i})));
+ return st;
+}
 function buildReview(){
- const done=Object.keys(best()).filter(k=>k!=='rv');
- const rads=[].concat(...LESSONS.filter(l=>done.includes(l.id)).map(l=>l.rads));
- const pool=shuffle([].concat(...(rads.length?rads:LESSONS[0].rads).map(chars)));
- const st=pool.slice(0,10).map(c=>({t:'char',c}));
- const rest=pool.slice(10).length>=8?pool.slice(10):pool;
- st.splice(5,0,{t:'match',pairs:rest.slice(0,4).map(h=>[h,C[h].m])});
- st.push({t:'match',pairs:shuffle(rads.length?rads:LESSONS[0].rads).slice(0,4).map(g=>[g,R[g].m])});
+ const b=best();
+ const rl=LESSONS.filter(l=>b[l.id]!=null),bl=BL.filter(l=>b[l.id]!=null);
+ const rc=[].concat(...rl.map(l=>[].concat(...l.rads.map(chars))));
+ let bc=[].concat(...bl.map(l=>l.chars));
+ if(!rc.length&&!bc.length)bc=BL[0].chars.slice();
+ const pool=shuffle([...rc,...bc]);
+ const st=pool.slice(0,10).map(h=>rc.includes(h)?{t:'char',c:h}:{t:'bmean',c:h,set:bc});
+ st.splice(5,0,{t:'match',plain:true,pairs:uniqPairs(shuffle(pool),4)});
+ st.push({t:'match',plain:true,pairs:uniqPairs(shuffle(pool),4)});
  return st;
 }
 
-/* storage */
 const KEY='radical-hanzi:best';
 function best(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){return {}}}
 function saveBest(id,acc){try{const b=best();b[id]=Math.max(b[id]||0,acc);localStorage.setItem(KEY,JSON.stringify(b))}catch(e){}}
@@ -288,8 +353,8 @@ function footWait(hint){const f=$('#foot');f.className='foot';f.innerHTML=`<butt
 function result(ok,s,sub,answer){locked=true;
  if(ok){stats.ok++;bump();sfx(true);foot('ok',PRAISE[Math.floor(Math.random()*PRAISE.length)],sub)}
  else{stats.bad++;breakCombo();sfx(false);foot('bad','정답: '+answer,sub);if(!s.retry)queue.push({...s,retry:true})}}
-function mc(box,opts,correct,cb){const wrap=el('div','opts');
- opts.forEach(o=>{const b=el('button','opt');b.textContent=o;b.dataset.v=o;
+function mc(box,opts,correct,cb,cls){const wrap=el('div','opts');
+ opts.forEach(o=>{const b=el('button','opt'+(cls?' '+cls:''));b.textContent=o;b.dataset.v=o;
   b.onclick=()=>{if(locked)return;const ok=o===correct;b.classList.add(ok?'is-ok':'is-bad');
    if(!ok)[...wrap.children].find(x=>x.dataset.v===correct).classList.add('is-ok');
    [...wrap.children].forEach(x=>x.disabled=true);cb(ok)};wrap.appendChild(b)});
@@ -331,9 +396,37 @@ const VIEW={
    if(s.pairs.some(p=>p[0]===l&&p[1]===r)){[b,other].forEach(x=>{x.classList.add('done');x.disabled=true});stats.ok++;bump();sfx(true);done++;
     if(done===s.pairs.length){locked=true;foot('ok',miss?'다 맞췄어요!':'완벽해요!')}}
    else{miss++;stats.bad++;breakCombo();sfx(false);[b,other].forEach(x=>{x.classList.add('is-bad','shake');setTimeout(()=>x.classList.remove('is-bad','shake'),450)})}};
-  shuffle(s.pairs).forEach(p=>{const b=el('button','mbtn hz',p[0]);if(R[p[0]])b.style.color=col(p[0]);b.onclick=()=>tap(b,'L',p[0]);L.appendChild(b)});
+  shuffle(s.pairs).forEach(p=>{const b=el('button','mbtn hz',p[0]);if(R[p[0]]&&!s.plain)b.style.color=col(p[0]);b.onclick=()=>tap(b,'L',p[0]);L.appendChild(b)});
   shuffle(s.pairs).forEach(p=>{const b=el('button','mbtn',p[1]);b.onclick=()=>tap(b,'R',p[1]);Rr.appendChild(b)});
   footWait('모두 짝지으세요')},
+ bintro(s,m){const c=B[s.c];
+  m.innerHTML=`<h2 class="q">새 한자를 배워요</h2>
+  <div class="rad-card reveal" style="--rc:var(--ink)"><div class="pic">${SVG[c.svg]}</div><div class="glyph hz">${s.c}</div></div>
+  <p class="rad-name">${c.m}</p><div class="pyline"><span class="pron">${c.p}</span><button class="listen" id="ls">🔊</button></div><p class="note center">${c.note}</p>`;
+  $('#ls').onclick=()=>say(s.c);setTimeout(()=>say(s.c),900);foot()},
+ bpic(s,m){const c=B[s.c];
+  const opts=[s.c,...pick(s.set,2,[s.c])];if(opts.length<3)opts.push(...pick(s.all,3-opts.length,opts));
+  m.innerHTML=`<h2 class="q">이 그림은 어떤 한자일까요?</h2><div class="rad-card"><div class="pic">${SVG[c.svg]}</div></div>`;
+  footWait();mc(m,shuffle(opts),s.c,ok=>{say(s.c);result(ok,s,`<span class="hz">${s.c}</span> ${c.p}, “${c.m}”`,`<span class="hz">${s.c}</span>`)},'hzo')},
+ bmean(s,m){const c=B[s.c];
+  const others=s.set.filter(h=>h!==s.c&&B[h]&&B[h].m!==c.m).map(h=>B[h].m);
+  const opts=[c.m,...pick(others,1)];opts.push(...pick(DISTRACT,3-opts.length,opts));
+  m.innerHTML=`<h2 class="q">알맞은 뜻을 고르세요</h2><div class="char-card"><span class="hz">${s.c}</span><div class="decomp" id="dec"></div></div>`;
+  footWait();mc(m,shuffle(opts),c.m,ok=>{$('#dec').textContent=c.p;say(s.c);result(ok,s,c.note,c.m)})},
+ bchar(s,m){const c=B[s.c];
+  const opts=[s.c,...pick(s.set,2,[s.c])];if(opts.length<3)opts.push(...pick(s.all,3-opts.length,opts));
+  m.innerHTML=`<h2 class="q">“${c.m}”에 맞는 한자를 고르세요</h2>`;
+  footWait();mc(m,shuffle(opts),s.c,ok=>{say(s.c);result(ok,s,`<span class="hz">${s.c}</span> ${c.p}, “${c.m}”`,`<span class="hz">${s.c}</span>`)},'hzo')},
+ cintro(s,m){
+  m.innerHTML=`<h2 class="q">두 글자를 합치면 새 뜻이 돼요</h2>
+  <div class="eq"><div class="part"><span class="hz">人</span><small>사람</small></div><span class="op">+</span><div class="part"><span class="hz">木</span><small>나무</small></div><span class="op">=</span><div class="part res"><span class="hz">?</span><small>&nbsp;</small></div></div>
+  <p>배운 한자를 합쳐서 만든 글자도 많아요. 각 부분의 뜻을 보고 합친 글자의 뜻을 짐작해 보세요.</p>`;foot()},
+ comp(s,m){const L=findL(s.L),[h,parts,mean,p,note]=L.comp[s.i];
+  const allM=[].concat(...BL.map(l=>l.comp.map(c=>c[2]))).filter(x=>x!==mean);
+  const opts=shuffle([mean,...pick(allM,1),...pick(DISTRACT,1)]);
+  m.innerHTML=`<h2 class="q">합친 글자의 뜻을 맞혀 보세요</h2>
+  <div class="eq">${parts.map(x=>`<div class="part"><span class="hz">${x}</span><small>${B[x].m}</small></div>`).join('<span class="op">+</span>')}<span class="op">=</span><div class="part res"><span class="hz">${h}</span><small id="cp">&nbsp;</small></div></div>`;
+  footWait();mc(m,opts,mean,ok=>{$('#cp').textContent=p;say(h);result(ok,s,note,mean)})},
  sound(s,m){const f=F[s.f];
   m.innerHTML=`<h2 class="q">소리를 알려주는 부분도 있어요</h2>
   <div class="char-card"><span class="hz" style="color:var(--sound)">${s.f}</span><div class="pron">${f.p}</div><button class="listen" id="ls">🔊 들어보기</button></div>
@@ -360,22 +453,28 @@ function next(){idx++;if(idx>=queue.length)finish();else render()}
 
 function home(){$('#hdr').style.visibility='hidden';const b=best();
  const card=(id,glyphs,title,sub)=>`<button class="lesson" data-id="${id}"><span class="gl">${glyphs}</span><span class="tx"><b>${title}</b><small>${sub}</small></span>${b[id]!=null?`<span class="best">✓ ${b[id]}%</span>`:''}</button>`;
- $('#main').innerHTML=`<div class="hero"><h1>부수로 한자 읽기</h1><p>부수 16개, 한자 48개, 소리 힌트 4묶음. 순서대로 해도 되고 골라서 해도 돼요.</p></div>
- <div class="lessons">${LESSONS.map((l,i)=>card(l.id,l.rads.map(rad).join(''),`${i+1}과 ${l.title}`,`한자 12개, 소리 힌트 ${l.fam}`)).join('')}
+ $('#main').innerHTML=`<div class="hero"><h1>부수로 한자 읽기</h1><p>기본 한자를 먼저 익히고, 부수로 처음 보는 한자의 뜻을 짐작해 봐요.</p></div>
+ <div class="lessons"><h3 class="sec">기본 한자</h3>
+ ${BL.map(l=>card(l.id,`<span class="hz">${l.chars.slice(0,4).join('')}</span>`,`${l.label} ${l.title}`,`한자 8개, 합친 글자 ${l.comp.map(c=>c[0]).join(' ')}`)).join('')}
+ <h3 class="sec">부수로 읽기</h3>
+ ${LESSONS.map(l=>card(l.id,l.rads.map(rad).join(''),`${l.label} ${l.title}`,`한자 12개, 소리 힌트 ${l.fam}`)).join('')}
+ <h3 class="sec">복습</h3>
  ${card('rv','<span class="hz" style="color:var(--sound)">復</span>','섞어서 복습','끝낸 과의 한자를 섞어서 다시 풀어요')}</div>`;
  document.querySelectorAll('.lesson').forEach(x=>x.onclick=()=>start(x.dataset.id));
  const f=$('#foot');f.className='foot';f.innerHTML='';}
-function start(id){cur=id;const L=LESSONS.find(l=>l.id===id);
- queue=(L?buildLesson(L):buildReview()).map(s=>({...s}));idx=0;stats={ok:0,bad:0,max:0,t0:Date.now()};combo=0;showCombo();$('#hdr').style.visibility='visible';render()}
+function start(id){cur=id;const L=findL(id);
+ queue=(L?(L.chars?buildBasic(L):buildLesson(L)):buildReview()).map(s=>({...s}));idx=0;stats={ok:0,bad:0,max:0,t0:Date.now()};combo=0;showCombo();$('#hdr').style.visibility='visible';render()}
 function finish(){$('#prog').style.width='100%';
  const sec=Math.round((Date.now()-stats.t0)/1000),acc=Math.round(stats.ok/Math.max(1,stats.ok+stats.bad)*100);saveBest(cur,acc);
- const L=LESSONS.find(l=>l.id===cur);
- const rows=L?L.rads.map(g=>`<div><span class="r hz" style="color:${col(g)}">${g}</span><span class="cs hz">${chars(g).join('')}</span><span class="m">${R[g].m}</span></div>`).join('')
-  +`<div><span class="r hz" style="color:var(--sound)">${L.fam}</span><span class="cs hz">${F[L.fam].ch.map(c=>c[0]).join('')}</span><span class="m">${F[L.fam].p} 소리</span></div>`:'';
- const ni=L?LESSONS.indexOf(L)+1:-1,nx=ni>0&&ni<LESSONS.length?LESSONS[ni]:null;
+ const L=findL(cur);let rows='';
+ if(L&&L.chars)rows=[L.chars.slice(0,4),L.chars.slice(4)].map(g=>`<div><span class="cs hz">${g.join('')}</span><span class="m">${g.map(h=>B[h].m).join(', ')}</span></div>`).join('')
+  +L.comp.map(c=>`<div><span class="cs hz">${c[1].join('+')}=${c[0]}</span><span class="m">${c[2]}</span></div>`).join('');
+ else if(L)rows=L.rads.map(g=>`<div><span class="r hz" style="color:${col(g)}">${g}</span><span class="cs hz">${chars(g).join('')}</span><span class="m">${R[g].m}</span></div>`).join('')
+  +`<div><span class="r hz" style="color:var(--sound)">${L.fam}</span><span class="cs hz">${F[L.fam].ch.map(c=>c[0]).join('')}</span><span class="m">${F[L.fam].p} 소리</span></div>`;
+ const ni=L?ALL.indexOf(L)+1:-1,nx=ni>0&&ni<ALL.length?ALL[ni]:null;
  $('#main').innerHTML=`<div class="done-seal hz">完</div><div class="stats"><div><b>${acc}%</b><small>정확도</small></div><div><b>${stats.max}</b><small>최대 연속</small></div><div><b>${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</b><small>걸린 시간</small></div></div><div class="review">${rows}</div>`;
  const f=$('#foot');f.className='foot';
- f.innerHTML=nx?`<button class="btn" id="again">${ni+1}과 시작하기</button>`:`<button class="btn" id="again">레슨 목록으로</button>`;
+ f.innerHTML=nx?`<button class="btn" id="again">${nx.label} 시작하기</button>`:`<button class="btn" id="again">레슨 목록으로</button>`;
  $('#again').onclick=()=>nx?start(nx.id):home();$('#again').focus()}
 
 $('#back').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}combo=0;showCombo();home()};
